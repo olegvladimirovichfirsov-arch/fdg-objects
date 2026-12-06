@@ -326,7 +326,7 @@ table.grid td.today,table.grid th.today{box-shadow:inset 0 -2px 0 var(--accent)}
 try { if (window.self !== window.top) document.documentElement.classList.add('framed'); } catch (e) { document.documentElement.classList.add('framed'); }
 const IS_GAS = typeof google !== 'undefined' && !!(google.script && google.script.run);
 // Адрес сервера (Apps Script). Если приложение открыто на своём адресе, оно обращается к нему.
-const API_URL = '__API_URL__';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzmP_MACHrHro3A_y4oYaGYocSiqKiRUq5A8JCXuRjixpjNY-jwGHM6Ul29xh-FkKW5/exec';
 const IS_WEB = !IS_GAS && !!API_URL && !/^__/.test(API_URL) && location.hash !== '#demo';
 try { if (IS_WEB && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
 const WD = ['вс','пн','вт','ср','чт','пт','сб'];
