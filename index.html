@@ -148,6 +148,10 @@ textarea.field{min-height:130px;resize:vertical}
 .big.alt{background:var(--accent-soft);color:var(--accent)}
 .big .cnt{background:#fff;color:var(--accent)}
 .row.item.picked{background:var(--ok-soft)}
+[data-swipe]{touch-action:pan-y;position:relative;will-change:transform}
+[data-swipe].swiping::after{content:'Принять ✓';position:absolute;left:100%;top:0;bottom:0;width:140px;display:flex;align-items:center;justify-content:center;background:var(--ok);color:#fff;font-weight:700}
+[data-swipe].back{transition:transform .18s}
+#view{overflow-x:hidden}
 .row.item .grow{text-align:left}
 button.tag,a.tag{border:0;cursor:pointer;text-decoration:none}
 .item-card{margin-bottom:12px}
@@ -407,6 +411,15 @@ const find = row => S.data.workers.find(x => x.calRow === row);
 
 /* ---------- связь с таблицей ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// лёгкая вибрация: Android через vibrate, iPhone (iOS 17.4+) через переключатель-«свитч»; где не поддерживается, молча ничего
+let hapEl = null;
+function buzz(ms) {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(ms || 12); return; }
+    if (!hapEl) { hapEl = document.createElement('label'); hapEl.setAttribute('aria-hidden', 'true'); hapEl.style.cssText = 'position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none'; hapEl.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.appendChild(hapEl); }
+    hapEl.click();
+  } catch (e) { /* ничего */ }
+}
 const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 const MUT = { saveDay: 1, addWorker: 1, removeWorker: 1, updateRate: 1, receiveMaterials: 1, addRequest: 1, pay: 1, cancelPayments: 1, createObject: 1, setAccess: 1, deleteAccount: 1 };
 function renewToken(t) { if (t && typeof t === 'string' && S.pin && t !== S.pin) { S.pin = t; store.set('iqos_token', t); } }
@@ -451,9 +464,12 @@ function syncView() {
   else if (Q.done) { Q.done = false; el.className = 'sync ok'; el.textContent = '✓ Всё записано в таблицу'; syncTimer = setTimeout(() => { el.className = 'sync hidden'; }, 1800); }
   else el.className = 'sync hidden';
 }
-function enqueue(name, args, meta) {
-  Q.items.push({ id: newId(), phone: phoneDigits(S.phone), obj: S.obj, name, args, meta: meta || null, tries: 0 });
+function enqueue(name, args, meta, holdMs) {
+  const op = { id: newId(), phone: phoneDigits(S.phone), obj: S.obj, name, args, meta: meta || null, tries: 0 };
+  if (holdMs) op.holdUntil = Date.now() + holdMs;
+  Q.items.push(op);
   qSave(); syncView(); runQueue();
+  return op.id;
 }
 const opTitle = op => ({ saveDay: 'смены', addWorker: 'новый человек', removeWorker: 'удаление человека', updateRate: 'ставка', receiveMaterials: 'приёмка материалов', addRequest: 'заявка на материалы' }[op.name] || op.name);
 function pillTap() {
@@ -490,6 +506,7 @@ async function runQueue() {
   Q.running = true;
   while (Q.items.length) {
     const op = Q.items[0];
+    if (op.holdUntil && op.holdUntil > Date.now()) { await sleep(Math.min(400, op.holdUntil - Date.now() + 20)); continue; }
     // изменения принадлежат номеру телефона, а не пропуску: после повторного входа тем же номером они уйдут
     if (!S.pin || op.phone !== phoneDigits(S.phone)) { Q.hold = true; break; }
     Q.hold = false;
@@ -597,6 +614,59 @@ async function loadExtras(date, seq) {
   saveCache();
   if (!S.sheet) render();
 }
+function quickReceive(items, label) {
+  items = items.filter(m => m && !m.pending && m.row > 0 && left(m) > 0);
+  if (!items.length) return toast('Нечего принимать');
+  const prev = items.map(m => ({ row: m.row, onSite: m.onSite, status: m.status, comment: m.comment }));
+  const list = items.map(m => ({ row: m.row, name: m.name, qty: left(m) }));
+  applyReceive(list); buzz(18);
+  const id = enqueue('receiveMaterials', [list], null, 5500);
+  S.recv = new Set(); render();
+  toast(label, { label: 'Отменить', run: () => {
+    const i = Q.items.findIndex(o => o.id === id && o.holdUntil > Date.now());
+    if (i < 0) return toast('Уже записано в таблицу');
+    Q.items.splice(i, 1); qSave();
+    prev.forEach(p => { const m = S.data.materials.find(x => x.row === p.row); if (m) { m.onSite = p.onSite; m.status = p.status; if (p.comment === undefined) delete m.comment; else m.comment = p.comment; } });
+    syncView(); render(); toast('Отменено');
+  } });
+}
+let sw = null, swipedAt = 0;
+const SW_T = 96;
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || S.mat !== 'receive' || S.tab !== 'materials') return;
+  const el = e.target.closest('[data-swipe]'); if (!el) return;
+  sw = { el, x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId, armed: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+    if (dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.5) { sw.on = true; sw.el.classList.remove('back'); sw.el.classList.add('swiping'); } else return;
+  }
+  sw.dx = Math.min(0, dx);
+  sw.el.style.transform = 'translateX(' + sw.dx + 'px)';
+  if (sw.dx < -SW_T && !sw.armed) { sw.armed = true; buzz(); } else if (sw.dx >= -SW_T) sw.armed = false;
+});
+function swipeEnd(cancel) {
+  if (!sw) return;
+  const { el, dx, on } = sw; sw = null;
+  if (!on) return;
+  swipedAt = Date.now();
+  el.classList.add('back'); el.style.transform = '';
+  setTimeout(() => el.classList.remove('swiping', 'back'), 220);
+  if (cancel || dx > -SW_T) return;
+  if (el.dataset.swipe === 'one') {
+    const m = S.data.materials.find(x => x.row === +el.dataset.row);
+    if (m) quickReceive([m], 'Принято: ' + m.name);
+  } else {
+    const items = S.data.materials.filter(m => m.date === el.dataset.date && !isHere(m) && !isDeferred(m) && !isHold(m));
+    quickReceive(items, 'Принята вся заявка от ' + dmy(el.dataset.date) + ': ' + items.filter(m => left(m) > 0).length + ' поз.');
+  }
+}
+document.addEventListener('pointerup', () => swipeEnd(false));
+document.addEventListener('pointercancel', () => swipeEnd(true));
+document.addEventListener('click', e => { if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
 window.addEventListener('online', () => { Q.err = false; runQueue(); });
 let lastVer = '', lastPing = 0;
 async function pingCheck() {
@@ -808,6 +878,7 @@ function shiftsView() {
   return head(dayTitle(), daySub(), dateTool()) + dayStrip() +
     (why ? '<div class="banner">' + why + '</div>' : statePanel(ws) +
       '<button class="big" data-act="addPeople">' + icon('plus') + (inReport || fresh.length ? 'Добавить людей' : 'Отметить людей') + '</button>' +
+      (ws.some(w => canEdit(w) && !qOf(w)) ? '<button class="wide tinted" data-act="allIn" style="margin-bottom:12px">Все вышли (' + ws.filter(w => canEdit(w) && !qOf(w)).length + ')</button>' : '') +
       (!inReport && !fresh.length && last ? '<button class="wide tinted" data-act="repeat" style="margin-bottom:12px">Как ' + long(last.date) + ' (' + people(Object.keys(last.values).length) + ')</button>' : '') +
       (fresh.length ? '<div class="group-title">Отмечены сейчас · ' + fresh.length + '</div><div class="list">' + fresh.map(w =>
         '<div class="row"><span class="grow"><span class="title">' + esc(w.fio) + '</span><span class="meta">' + esc(w.role) + '</span></span>' +
@@ -859,6 +930,7 @@ const canEdit = w => w && !blockedReason() && !w.day.paid && !w.day.other;
 function mark(row) {
   const w = find(row);
   if (!canEdit(w)) return;
+  buzz();
   // повторная отметка возвращает часы, которые уже записаны в таблице
   setDraft(w, qOf(w) > 0 ? 0 : (w.day.q || 1));
   render();
@@ -1151,17 +1223,17 @@ function receiveView() {
     const rows = items.map((m, i) => ({ m, n: i + 1 })).filter(x => !isHere(x.m) && !isDeferred(x.m) && !isHold(x.m));
     if (!rows.length) return '';
     const all = rows.every(x => S.recv.has(x.m.row));
-    return '<div class="group-title"><span>Заявка от ' + dmy(date) + '</span><button class="plain-link" data-act="pickAll" data-v="' + date + '">' + (all ? 'Снять все' : 'Выбрать все') + '</button></div><div class="list">' +
+    return '<div class="group-title" data-swipe="all" data-date="' + date + '"><span>Заявка от ' + dmy(date) + '</span><button class="plain-link" data-act="pickAll" data-v="' + date + '">' + (all ? 'Снять все' : 'Выбрать все') + '</button></div><div class="list">' +
       rows.map(({ m, n }) => {
         const on = S.recv.has(m.row);
-        return '<div class="row item' + (on ? ' picked' : '') + '"><button class="box-btn" data-act="pick" data-row="' + m.row + '" aria-pressed="' + on + '" aria-label="Отметить: ' + esc(m.name) + '"><span class="box"><i>' + (on ? icon('tick') : '') + '</i></span></button>' +
+        return '<div class="row item' + (on ? ' picked' : '') + '" data-swipe="one" data-row="' + m.row + '"><button class="box-btn" data-act="pick" data-row="' + m.row + '" aria-pressed="' + on + '" aria-label="Отметить: ' + esc(m.name) + '"><span class="box"><i>' + (on ? icon('tick') : '') + '</i></span></button>' +
           '<button class="grow" data-act="receive" data-row="' + m.row + '"><span class="title"><b>' + n + '.</b> ' + esc(m.name) + '</span><span class="meta num">' + esc(qtyText(m)) + '</span>' +
           (m.comment ? '<span class="comment">' + esc(m.comment) + '</span>' : '') + '</button><span class="sub">' + icon('chev') + '</span></div>';
       }).join('') + '</div>';
   }).join('');
   return head('Принять заявку', 'Отметьте галочками, что привезли', '<button class="round" data-act="recvBack" aria-label="Назад">' + icon('back') + '</button>') +
     (blocks || '<div class="list empty">Принимать пока нечего.</div>') +
-    (blocks ? '<p class="hint" style="margin-top:12px">Нажмите на пункт, чтобы изменить количество или оставить комментарий.</p>' : '');
+    (blocks ? '<p class="hint" style="margin-top:12px">Нажмите на пункт, чтобы изменить количество или оставить комментарий. Смахните пункт влево: принять его целиком. Смахните заголовок заявки: принять всю заявку. Можно отменить.</p>' : '');
 }
 
 function materialsView() {
@@ -1475,7 +1547,7 @@ function seg(name, value, current, label) {
   return '<button data-act="set" data-k="' + name + '" data-v="' + value + '" aria-pressed="' + (value === current) + '">' + esc(label) + '</button>';
 }
 const reportCount = id => (S.data.reports && S.data.reports[id]) || 0;
-const objDraft = id => Object.keys((store.get('iqos_drafts_' + S.user.name + '_' + id, {}))[S.date] || {}).length;
+const objDraft = id => Object.keys((store.get('iqos_drafts_' + phoneDigits(S.phone) + '_' + id, null) || store.get('iqos_drafts_' + S.user.name + '_' + id, {}))[S.date] || {}).length;
 // состояние отчёта за выбранный день: done — внесён, draft — есть неотправленные отметки, none — пусто
 function reportState(id) {
   const draftN = id === S.obj ? draftCount() : objDraft(id);
@@ -1778,6 +1850,12 @@ const ACT = {
   date: el => gotoDate(el.dataset.v),
   mark: el => mark(+el.dataset.row),
   repeat: repeatLast,
+  allIn: () => {
+    const ws = onSite().filter(w => canEdit(w) && !qOf(w));
+    if (!ws.length) return;
+    ws.forEach(w => setDraft(w, 1)); buzz(18); render();
+    toast('Отмечены все: ' + ws.length + '. Проверьте и внесите отчёт.', { label: 'Отменить', run: () => { ws.forEach(w => setDraft(w, 0)); render(); } });
+  },
   save: save,
   discard: () => { const old = S.drafts[S.date], d = S.date; delete S.drafts[d]; saveDrafts(); render();
     toast('Отметки сброшены', { label: 'Вернуть', run: () => { S.drafts[d] = old; saveDrafts(); render(); } }); },
@@ -1876,11 +1954,11 @@ const ACT = {
   receive: el => +el.dataset.row < 0 ? toast('Заявка ещё отправляется, подождите секунду') : openSheet('receive', { row: +el.dataset.row }),
   recvOpen: () => { S.mat = 'receive'; S.recv = new Set(); render(); scrollTo(0, 0); },
   recvBack: () => { S.mat = 'home'; S.recv = new Set(); render(); scrollTo(0, 0); },
-  pick: el => { const r = +el.dataset.row; if (r < 0) return toast('Заявка ещё отправляется, подождите секунду'); S.recv.has(r) ? S.recv.delete(r) : S.recv.add(r); render(); },
+  pick: el => { const r = +el.dataset.row; if (r < 0) return toast('Заявка ещё отправляется, подождите секунду'); buzz(); S.recv.has(r) ? S.recv.delete(r) : S.recv.add(r); render(); },
   pickAll: el => {
     const rows = S.data.materials.filter(m => m.date === el.dataset.v && !m.pending && !isHere(m) && !isDeferred(m) && !isHold(m)).map(m => m.row);
     const all = rows.every(r => S.recv.has(r));
-    rows.forEach(r => all ? S.recv.delete(r) : S.recv.add(r)); render();
+    buzz(); rows.forEach(r => all ? S.recv.delete(r) : S.recv.add(r)); render();
   },
   recvClear: () => { S.recv = new Set(); render(); },
   recvDo: () => {
