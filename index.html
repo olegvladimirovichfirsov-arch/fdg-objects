@@ -148,6 +148,7 @@ textarea.field{min-height:130px;resize:vertical}
 .big.alt{background:var(--accent-soft);color:var(--accent)}
 .big .cnt{background:#fff;color:var(--accent)}
 .row.item.picked{background:var(--ok-soft)}
+[data-act=roster],[data-act=pick]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 [data-swipe]{touch-action:pan-y;position:relative;will-change:transform}
 [data-swipe].swiping::after{content:'Принять ✓';position:absolute;left:100%;top:0;bottom:0;width:140px;display:flex;align-items:center;justify-content:center;background:var(--ok);color:#fff;font-weight:700}
 [data-swipe].back{transition:transform .18s}
@@ -664,6 +665,73 @@ function swipeEnd(cancel) {
     quickReceive(items, 'Принята вся заявка от ' + dmy(el.dataset.date) + ': ' + items.filter(m => left(m) > 0).length + ' поз.');
   }
 }
+/* ---------- зажать и провести вниз: отметить сразу несколько галочек ---------- */
+const DRAG_SEL = '[data-act=roster],[data-act=pick]';
+let dg = null;
+const dragOk = el => el && (el.dataset.act === 'roster' ? !!(S.sheet && S.sheet.type === 'people') : (S.mat === 'receive' && S.tab === 'materials'));
+function dragGet(el) { const r = +el.dataset.row; return el.dataset.act === 'roster' ? !!(S.sheet && S.sheet.pick && S.sheet.pick.has(r)) : S.recv.has(r); }
+function dragSet(el, on) {
+  const r = +el.dataset.row;
+  if (el.dataset.act === 'roster') { if (!S.sheet || !S.sheet.pick) return; on ? S.sheet.pick.add(r) : S.sheet.pick.delete(r); }
+  else { if (r < 0) return; on ? S.recv.add(r) : S.recv.delete(r); const row = el.closest('.row.item'); if (row) row.classList.toggle('picked', on); }
+  el.setAttribute('aria-pressed', on);
+  const i = el.querySelector('.box i'); if (i) i.innerHTML = on ? icon('tick') : '';
+}
+function dragApply(y) {
+  const steps = Math.max(1, Math.ceil(Math.abs(y - dg.ly) / 10));
+  for (let i = 1; i <= steps; i++) {
+    const e = document.elementFromPoint(dg.x0, dg.ly + (y - dg.ly) * i / steps), el = e && e.closest && e.closest(DRAG_SEL);
+    if (el && el.dataset.act === dg.start.dataset.act && dragGet(el) !== dg.on) { dragSet(el, dg.on); buzz(8); }
+  }
+  dg.ly = y;
+}
+function dragEnd() {
+  if (!dg) return;
+  clearTimeout(dg.timer); clearInterval(dg.scroll);
+  const was = dg.active; dg = null;
+  if (!was) return;
+  swipedAt = Date.now();
+  if (S.sheet) renderSheet(); else render();
+}
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  const el = e.target.closest && e.target.closest(DRAG_SEL); if (!dragOk(el)) return;
+  const t = e.touches[0];
+  dg = { start: el, x0: t.clientX, y0: t.clientY, ly: t.clientY, active: false, on: !dragGet(el) };
+  dg.timer = setTimeout(() => {
+    if (!dg) return;
+    dg.active = true; sw = null; dragSet(dg.start, dg.on); buzz(18);
+    dg.scroll = setInterval(() => {   // у края экрана список прокручивается сам
+      if (!dg) return;
+      const box = dg.start.closest('.sheet,.sheet-body,.modal,[role=dialog]'), top = 70, bot = innerHeight - 90;
+      const dy = dg.ly < top ? -10 : dg.ly > bot ? 10 : 0;
+      if (dy) { if (box && box.scrollHeight > box.clientHeight) box.scrollTop += dy; else scrollBy(0, dy); dragApply(dg.ly); }
+    }, 16);
+  }, 320);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!dg || dg.mouse) return;
+  const t = e.touches[0];
+  if (!dg.active) { if (Math.abs(t.clientX - dg.x0) > 8 || Math.abs(t.clientY - dg.y0) > 8) { clearTimeout(dg.timer); dg = null; } return; }
+  e.preventDefault(); dragApply(t.clientY);
+}, { passive: false });
+document.addEventListener('touchend', e => { if (dg && dg.active) e.preventDefault(); dragEnd(); }, { passive: false });
+document.addEventListener('touchcancel', dragEnd);
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  const el = e.target.closest && e.target.closest(DRAG_SEL); if (!dragOk(el)) return;
+  dg = { start: el, mouse: true, x0: e.clientX, ly: e.clientY, active: false, on: !dragGet(el) };
+});
+document.addEventListener('mousemove', e => {
+  if (!dg || !dg.mouse) return;
+  if (!dg.active) {
+    const h = document.elementFromPoint(e.clientX, e.clientY), el = h && h.closest && h.closest(DRAG_SEL);
+    if (!el || el === dg.start || el.dataset.act !== dg.start.dataset.act) return;
+    dg.active = true; dragSet(dg.start, dg.on);
+  }
+  dg.x0 = e.clientX; dragApply(e.clientY);
+});
+document.addEventListener('mouseup', () => { if (dg && dg.mouse) dragEnd(); });
 document.addEventListener('pointerup', () => swipeEnd(false));
 document.addEventListener('pointercancel', () => swipeEnd(true));
 document.addEventListener('click', e => { if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -1233,7 +1301,7 @@ function receiveView() {
   }).join('');
   return head('Принять заявку', 'Отметьте галочками, что привезли', '<button class="round" data-act="recvBack" aria-label="Назад">' + icon('back') + '</button>') +
     (blocks || '<div class="list empty">Принимать пока нечего.</div>') +
-    (blocks ? '<p class="hint" style="margin-top:12px">Нажмите на пункт, чтобы изменить количество или оставить комментарий. Смахните пункт влево: принять его целиком. Смахните заголовок заявки: принять всю заявку. Можно отменить.</p>' : '');
+    (blocks ? '<p class="hint" style="margin-top:12px">Нажмите на пункт, чтобы изменить количество или оставить комментарий. Зажмите галочку и проведите вниз, чтобы отметить сразу несколько. Смахните пункт влево: принять его целиком. Смахните заголовок заявки: принять всю заявку. Можно отменить.</p>' : '');
 }
 
 function materialsView() {
@@ -1337,7 +1405,7 @@ function renderSheet() {
       return grp(g.key, g.label, g.items.length, { picked, html: g.items.map(w => '<button class="row" data-act="roster" data-row="' + w.calRow + '" aria-pressed="' + s.pick.has(w.calRow) + '"><span class="box"><i>' + (s.pick.has(w.calRow) ? icon('tick') : '') + '</i></span><span class="grow"><span class="title">' + esc(w.fio) + '</span>' + (w.elsewhere.length ? '<span class="meta">ещё: ' + esc(otherText(w)) + '</span>' : '') + '</span></button>').join('') });
     }).join('');
     body = (blockedReason() ? '<div class="banner">' + blockedReason() + '</div>' : '') +
-      '<p class="hint" style="margin:0 0 10px">Откройте группу и поставьте галочки.' + (done ? ' Уже в отчёте: ' + done + '.' : '') + '</p>' +
+      '<p class="hint" style="margin:0 0 10px">Откройте группу и поставьте галочки. Можно зажать строку и провести пальцем вниз: отметятся все, кого проведёте.' + (done ? ' Уже в отчёте: ' + done + '.' : '') + '</p>' +
       (S.data.workers.length > 10 ? '<input class="field" id="rosterSearch" type="search" placeholder="Найти по имени" value="' + esc(s.q) + '">' : '') +
       (sections || '<div class="list empty">' + (q ? 'Никого не нашлось.' : 'Все уже отмечены.') + '</div>') +
       (common.length ? grp('__common', 'Из общего списка', common.length, { picked: 0, html: common.map(p => '<button class="row" data-act="fromCommon" data-v="' + esc(p.fio) + '"><span class="grow"><span class="title">' + esc(p.fio) + '</span><span class="meta">' + esc(p.role) + '</span></span><span class="sub">' + icon('plus') + '</span></button>').join('') }) : '') +
