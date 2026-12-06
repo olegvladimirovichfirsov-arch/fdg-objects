@@ -36,6 +36,7 @@ button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hidden{display:none!important}
 .num{font-family:var(--num);font-variant-numeric:tabular-nums}
+main::after{content:attr(data-stamp);display:block;text-align:center;font-size:12px;color:var(--ink2);padding:14px 0 0}
 main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px calc(env(safe-area-inset-bottom,0px) + 168px)}
 
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:6px 0 12px}
@@ -444,6 +445,7 @@ function enqueue(name, args, meta) {
 function remapRow(temp, real) {
   if (S.data) S.data.workers.forEach(w => { if (w.calRow === temp) { w.calRow = real; delete w.pending; } });
   Object.keys(S.drafts).forEach(d => { const o = S.drafts[d]; if (o[temp]) { o[real] = o[temp]; delete o[temp]; } });
+  if (S.data && S.data.days) Object.keys(S.data.days).forEach(d => { const m = S.data.days[d]; if (m[temp]) { m[real] = m[temp]; delete m[temp]; } });
   saveDrafts();
   Q.items.forEach(op => {
     if (op.name === 'saveDay') op.args[1].forEach(ch => { if (ch.calRow === temp) ch.calRow = real; });
@@ -491,16 +493,60 @@ async function drain() { for (let i = 0; i < 80 && (Q.running || Q.items.length)
 async function softLoad() {
   if (!S.pin || S.waiting || !S.data || Q.running || Q.items.length || S.busy || S.saving) return;
   if (S.sheet) { setTimeout(softLoad, 6000); return; }
-  const seq = ++S.seq, date = S.date;
-  const res = await apiQuiet('getAppData', S.pin, date);
-  if (seq !== S.seq || !res.ok || Q.running || Q.items.length || S.sheet || S.date !== date) return;
-  S.data = res; setUser(res.user); saveCache(); render();
-  if (S.tab === 'sum') loadSum();
+  return load();
 }
 function saveCache() {
-  if (!S.data) return;
-  const c = { pin: S.pin, obj: S.obj, date: S.data.date, data: S.data };
-  try { if (JSON.stringify(c).length < 900000) localStorage.setItem('iqos_cache', JSON.stringify(c)); } catch (e) { /* не страшно */ }
+  if (!S.data || S.data.partial === undefined && !S.data.object) return;
+  try {
+    const old = store.get('iqos_cache3', null), c = old && old.pin === S.pin ? old : { pin: S.pin, objs: {}, last: '' };
+    const txt = JSON.stringify(S.data);
+    if (txt.length < 700000) c.objs[S.data.object.id] = JSON.parse(txt);
+    c.last = S.data.object.id;
+    localStorage.setItem('iqos_cache3', JSON.stringify(c));
+  } catch (e) { /* не страшно */ }
+}
+// показать день из уже загруженной недели без запроса к серверу
+function applyDay(d, force) {
+  const D = S.data; if (!D) return false;
+  const m = D.days && D.days[d] || (force ? {} : null);
+  if (!m) return false;
+  const lg = (D.logs && D.logs[d]) || [], by = {};
+  lg.forEach(e => { if (!by[e.target]) by[e.target] = { by: e.by, at: e.at }; });
+  const sameDay = D.date === d;
+  D.workers.forEach(w => {
+    const x = m[w.calRow];
+    w.day = x ? { q: x.q, paid: !!x.paid, other: x.other || '' } : { q: 0, paid: false, other: '' };
+    w.mark = by[w.fio] || null;
+    if (!sameDay) w.elsewhere = [];
+  });
+  const prev = Object.keys(D.marked || {}).filter(k => k < d).sort().pop();
+  let last = null;
+  if (prev && D.days && D.days[prev]) { const values = {}; Object.keys(D.days[prev]).forEach(r => { if (D.days[prev][r].q > 0) values[r] = 1; }); last = { date: prev, values }; }
+  D.lastDay = last; D.dayLog = lg; D.date = d;
+  if (D.reports) D.reports[S.obj] = D.marked[d] || 0;
+  return true;
+}
+function setCell(date, row, q, paid) {
+  const D = S.data; if (!D || !D.days) return;
+  const m = D.days[date] || (D.days[date] = {});
+  if (q > 0) m[row] = { q, paid: !!paid, other: '' }; else delete m[row];
+}
+function stampText() {
+  if (!S.data) return '';
+  const ms = S.lastMs ? ' · сервер ' + (S.lastMs / 1000).toFixed(1).replace('.', ',') + ' с' : '';
+  return S.fetching ? 'Обновляю данные…' : S.lastAt ? 'Обновлено в ' + S.lastAt + ms : '';
+}
+async function loadExtras(date) {
+  const res = await apiQuiet('getExtras', S.pin, date);
+  S.fetching = false;
+  if (!res.ok || !S.data || S.date !== date || S.data.date !== date) { render(); return; }
+  const D = S.data;
+  D.reports = Object.assign({}, res.reports, D.reports && D.reports[S.obj] !== undefined ? { [S.obj]: D.reports[S.obj] } : {});
+  D.history = res.history || []; D.journal = res.journal || [];
+  D.workers.forEach(w => { w.elsewhere = (res.elsewhere && res.elsewhere[w.fio]) || []; });
+  S.lastMs = (S.fastMs || 0) + ((res.ms && res.ms.total) || 0);
+  saveCache();
+  if (!S.sheet) render();
 }
 window.addEventListener('online', () => { Q.err = false; runQueue(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); softLoad(); } });
@@ -517,23 +563,39 @@ async function load() {
   if (Q.running || Q.items.length) await drain();
   const seq = ++S.seq;
   const date = S.date;
-  const res = await api('getAppData', S.pin, date);
+  const quiet = !!S.data;
+  S.fetching = true;
+  const res = await (quiet ? apiQuiet : api)('getAppData', S.pin, date, 'fast');
   if (seq !== S.seq) return;
   if (res.denied) {
+    S.fetching = false;
     if (S.obj) { S.obj = ''; store.set('iqos_obj', ''); return load(); }
     const me = await api('whoami', S.pin);
     if (seq !== S.seq || !me.ok) return;
     if (!me.found) return logout();
     S.waiting = me; S.user = null; S.data = null; closeSheet(); return render();
   }
-  if (!res.ok) return;
+  if (!res.ok) { S.fetching = false; if (S.data) render(); return; }
   S.waiting = null;
   if (S.obj !== res.object.id) { S.obj = res.object.id; store.set('iqos_obj', S.obj); S.user = null; }
+  const prev = S.data && S.data.object && S.data.object.id === res.object.id ? S.data : null;
+  if (prev) {
+    res.history = prev.history || []; res.journal = prev.journal || [];
+    res.reports = Object.assign({}, prev.reports, res.reports);
+    if (prev.date === res.date) res.workers.forEach(w => { const pw = prev.workers.find(x => x.fio === w.fio); if (pw) w.elsewhere = pw.elsewhere || []; });
+  }
   setUser(res.user);
   S.data = res;
+  S.fastMs = res.ms ? res.ms.total : 0; S.lastMs = S.fastMs;
+  const d = new Date(); S.lastAt = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   saveCache();
   render();
   if (S.tab === 'sum') loadSum();
+  loadExtras(date);
+}
+function gotoDate(d) {
+  S.date = d;
+  if (S.data && applyDay(d)) { render(); load(); } else { render(); load(); }
 }
 async function loadSum() {
   const res = await api('summary', S.pin, S.date);
@@ -552,7 +614,7 @@ function go(step) { S.step = step; S.typed = ''; render(); window.scrollTo(0, 0)
 function logout() {
   closeSheet(); S.seq++; S.user = null; S.data = null; S.waiting = null; S.pin = ''; S.drafts = {}; S.skip.clear(); S.adj = {}; S.recv = new Set(); S.mat = 'home';
   store.set('iqos_token', '');
-  try { localStorage.removeItem('iqos_cache'); } catch (e) { /* ничего */ }
+  try { localStorage.removeItem('iqos_cache'); localStorage.removeItem('iqos_cache3'); } catch (e) { /* ничего */ }
   go(S.phone ? 'pin' : 'login');
 }
 function signedIn(token, phone) {
@@ -749,6 +811,7 @@ function applyShifts(date, changes) {
   changes.forEach(ch => {
     const w = find(ch.calRow); if (!w) return;
     if (ch.from <= 0 && ch.to > 0) delta++; if (ch.from > 0 && ch.to <= 0) delta--;
+    setCell(date, ch.calRow, ch.to, false);
     w.day = { q: ch.to, paid: false, other: '' };
     w.mark = ch.to > 0 ? stamp : null;
     if (w.shifts) {
@@ -1523,6 +1586,7 @@ function gridCsv() {
 }
 function gridApply(w, d, to) {
   const x = shiftOf(w, d), from = x ? x.q : 0;
+  setCell(d, w.calRow, to, false);
   w.shifts = (w.shifts || []).filter(z => z.date !== d);
   if (to > 0) w.shifts.push({ date: d, q: to, paid: false });
   w.shifts.sort((a, b) => a.date.localeCompare(b.date));
@@ -1582,6 +1646,7 @@ function render() {
 
   const strip = $('days');
   const stripPos = strip ? strip.scrollLeft : null;
+  view.dataset.stamp = stampText();
   view.innerHTML = S.tab === 'shifts' ? shiftsView() : S.tab === 'site' ? siteView() : S.tab === 'pay' ? payView() : S.tab === 'sum' ? sumView() : S.tab === 'grid' ? gridView() : materialsView();
   const days = $('days');
   if (days) {
@@ -1639,7 +1704,7 @@ const ACT = {
   gbulk: el => { const to = +el.dataset.v, cells = S.gsel || []; S.gsel = null; const n = gridSetMany(cells, to); render(); toast(n ? 'Изменено ячеек: ' + n : 'Нечего менять'); },
   tab: el => { S.tab = el.dataset.v; S.q = ''; S.mat = 'home'; S.recv = new Set(); render(); scrollTo(0, 0); if (S.tab === 'sum') loadSum(); },
   set: el => { S[el.dataset.k] = el.dataset.v; render(); },
-  date: el => { S.date = el.dataset.v; render(); load(); },
+  date: el => gotoDate(el.dataset.v),
   mark: el => mark(+el.dataset.row),
   repeat: repeatLast,
   save: save,
@@ -1913,7 +1978,7 @@ document.addEventListener('change', async e => {
     return;
   }
   if (e.target.id === 'sendOn' && S.sheet) { S.sheet.sendOn = e.target.value; return; }
-  if (e.target.id === 'picker' && e.target.value) { S.date = e.target.value; render(); load(); }
+  if (e.target.id === 'picker' && e.target.value) gotoDate(e.target.value);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
@@ -2004,6 +2069,12 @@ const DEMO = (() => {
       if (res.ok && res.user.role === 'supply') Object.assign(res, { workers: [], common: [], people: [], accounts: [], dayLog: [], journal: [], history: [], marked: {}, lastDay: null, reports: {} });
       return res;
     },
+    getExtras(pin, date) {
+      const r = api.getAppData_(pin, date);
+      if (!r.ok) return r;
+      const elsewhere = {}; r.workers.forEach(w => { if (w.elsewhere.length) elsewhere[w.fio] = w.elsewhere; });
+      return { ok: true, date, reports: r.reports, elsewhere, history: r.history, journal: r.journal, ms: { total: 80 } };
+    },
     getAppData_(pin, date) {
       const me = acc(pin);
       if (!me || (me.role !== 'admin' && !me.objects.includes(cur))) return { ok: false, error: 'Нет доступа', denied: true };
@@ -2026,7 +2097,11 @@ const DEMO = (() => {
       const visible = workers.filter(w => !w.hidden).map(w => w.fio);
       const reports = {};
       objects.forEach(o => { reports[o.id] = (o.id === cur ? staff : boxes[o.id].staff).filter(p => p.marks[date] && p.marks[date].q).length; });
-      return { ok: true, reports, user: pub(acc(pin)), date, hours: 8, object: objects.find(o => o.id === cur), objects: admin ? objects : objects.filter(o => acc(pin).objects.includes(o.id)), accounts: admin ? users.map(pub) : [],
+      const addD = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+      const days = {}, logs = {};
+      for (let k = -7; k <= 1; k++) { const d = addD(date, k), m = {}; staff.forEach(p => { if (p.marks[d] && p.marks[d].q) m[p.calRow] = { q: p.marks[d].q, paid: !!p.marks[d].paid, other: '' }; }); days[d] = m;
+        const l = journal.filter(e => e.action === 'Смена' && e.date === d); if (l.length) logs[d] = l; }
+      return { ok: true, days, logs, ms: { total: 120 }, reports, user: pub(acc(pin)), date, hours: 8, object: objects.find(o => o.id === cur), objects: admin ? objects : objects.filter(o => acc(pin).objects.includes(o.id)), accounts: admin ? users.map(pub) : [],
         common: common().filter(p => !p.removed && !visible.includes(p.fio)), people: admin ? common() : [], dateInCalendar: true, marked, lastDay, workers,
         materials: mats.map(x => Object.assign({}, x)), history: admin ? history.map(x => Object.assign({}, x)) : [], dayLog: journal.filter(e => e.action === 'Смена' && e.date === date), journal: admin ? journal.slice(0, 60) : [] };
     },
@@ -2106,9 +2181,12 @@ const DEMO = (() => {
 
 render();
 if (S.pin) {
-  const c = store.get('iqos_cache', null);
-  if (c && c.pin === S.pin && c.data && c.data.user && c.date === S.date && c.obj === S.obj) {
-    S.data = c.data; setUser(c.data.user); render();
+  const c = store.get('iqos_cache3', null);
+  const d = c && c.pin === S.pin && c.objs ? c.objs[S.obj] || c.objs[c.last] : null;
+  if (d && d.user && d.object) {
+    S.data = d; S.obj = d.object.id; setUser(d.user);
+    applyDay(S.date, true);
+    S.fetching = true; render();
   }
   runQueue();
   load();
