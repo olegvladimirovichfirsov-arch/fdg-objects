@@ -1,0 +1,2118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FDG Объекты">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>FDG — учёт объектов</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f2f2f7; --surface:#fff; --fill:rgba(118,118,128,.12); --ink:#000; --ink2:rgba(60,60,67,.66);
+  --line:rgba(60,60,67,.16); --bar:rgba(249,249,249,.88); --seg:#fff;
+  --accent:#1f5eff; --accent-soft:rgba(31,94,255,.12);
+  --owe:#a85400; --owe-soft:rgba(255,149,0,.16); --ok:#14773d; --ok-soft:rgba(52,199,89,.17); --bad:#d70015;
+  --num:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000; --surface:#1c1c1e; --fill:rgba(118,118,128,.26); --ink:#fff; --ink2:rgba(235,235,245,.62);
+  --line:rgba(120,120,128,.34); --bar:rgba(22,22,23,.88); --seg:#636366;
+  --accent:#4d82ff; --accent-soft:rgba(77,130,255,.22);
+  --owe:#ffb340; --owe-soft:rgba(255,159,10,.2); --ok:#4cd964; --ok-soft:rgba(48,209,88,.2); --bad:#ff6961;
+}}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;font-size:17px;line-height:1.29;background:var(--bg);color:var(--ink)}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px calc(env(safe-area-inset-bottom,0px) + 168px)}
+
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:6px 0 12px}
+.top h1{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.4px}
+.sub{font-size:15px;color:var(--ink2)}
+.round{width:44px;height:44px;flex:none;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--accent);position:relative}
+.round input{position:absolute;inset:0;opacity:0;width:100%}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tools{display:flex;gap:8px}
+
+.days{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px}
+.days::-webkit-scrollbar{display:none}
+.day{flex:none;width:46px;height:64px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.day small{font-size:12px;color:var(--ink2)}
+.day b{font-size:20px;font-weight:600}
+.day i{height:5px;width:5px;border-radius:50%}
+.day.has i{background:var(--ink2)}
+.day.draft i{background:#ff9500}
+.day.today b{color:var(--accent)}
+.day[aria-current="date"]{background:var(--accent);color:#fff}
+.day[aria-current="date"] small,.day[aria-current="date"] b{color:#fff}
+.day[aria-current="date"].has i{background:#fff}
+
+.stats{display:flex;background:var(--surface);border-radius:18px;padding:14px 16px;margin-bottom:12px}
+.stats>div{flex:1}
+.stats>div+div{border-left:1px solid var(--line);padding-left:16px}
+.stats b{display:block;font-size:28px;font-weight:700}
+.stats span{font-size:13px;color:var(--ink2)}
+
+.wide{width:100%;min-height:50px;border-radius:14px;font-weight:600;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.primary{background:var(--accent);color:#fff}
+.tinted{background:var(--accent-soft);color:var(--accent)}
+.plain{color:var(--accent)}
+.danger{color:var(--bad)}
+
+.group-title{font-size:15px;color:var(--ink2);margin:20px 16px 7px;display:flex;justify-content:space-between;gap:12px}
+.list{background:var(--surface);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:62px;padding:9px 14px;position:relative;width:100%;text-align:left}
+.box-btn{flex:none}
+.box-btn:disabled{opacity:.4}
+.row+.row::before,.days-pick+.row::before,.row+.req-actions::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:.5px solid var(--line)}
+.grow{flex:1;min-width:0}
+.title{display:block;overflow-wrap:anywhere}
+.meta{display:block;font-size:13px;color:var(--ink2);margin-top:2px;overflow-wrap:anywhere}
+button.grow{text-align:left;min-height:44px}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.tag.owe{background:var(--owe-soft);color:var(--owe)}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+
+.shift{display:flex;flex:none;background:var(--fill);border-radius:13px;padding:3px;gap:3px}
+.shift button{width:48px;height:42px;border-radius:10px;font-family:var(--num);font-weight:600;font-size:18px;color:var(--ink2)}
+.shift button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.locked{flex:none;min-width:105px;height:48px;border-radius:13px;background:var(--ok-soft);color:var(--ok);font-size:14px;font-weight:600;display:grid;place-items:center;padding:0 10px}
+
+.segmented{display:flex;background:var(--fill);border-radius:11px;padding:2px;margin-bottom:10px}
+.segmented button{flex:1;min-height:36px;border-radius:9px;font-size:14px;font-weight:500}
+.segmented button[aria-pressed="true"]{background:var(--seg);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px}
+.chips.wrap{flex-wrap:wrap;margin:0;padding:0}
+.chips button{flex:none;min-height:36px;padding:0 14px;border-radius:18px;background:var(--surface);font-size:15px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:600}
+.field{width:100%;min-height:44px;border:0;border-radius:12px;background:var(--fill);padding:10px 14px;margin-bottom:10px;font-size:17px}
+textarea.field{min-height:130px;resize:vertical}
+
+.money{font-family:var(--num);font-weight:600;white-space:nowrap}
+.hero{margin:0 4px 14px}
+.hero b{display:block;font-size:44px;line-height:1.1;font-weight:700;letter-spacing:-.5px}
+.pay-head{display:flex;gap:12px;align-items:flex-start;padding:14px 14px 10px}
+.pay-actions{display:flex;gap:8px;padding:6px 14px 14px}
+.pay-actions button{flex:1;min-height:44px;border-radius:12px;font-size:15px;font-weight:600}
+.pay-card{margin-bottom:12px}
+
+.box{flex:none;width:44px;height:44px;display:grid;place-items:center;margin-left:-6px}
+.box i{width:28px;height:28px;border-radius:9px;border:2px solid var(--line);display:grid;place-items:center;color:#fff}
+[aria-pressed="true"] .box i,.box[aria-pressed="true"] i{background:var(--accent);border-color:var(--accent)}
+.box svg{width:18px;height:18px;stroke-width:3}
+.hint{font-size:13px;color:var(--ink2);margin:0 16px 8px}
+.days-pick{display:flex;flex-wrap:wrap;gap:7px;padding:2px 14px 12px}
+.days-pick button{min-height:44px;min-width:64px;border-radius:12px;background:var(--fill);font-size:14px;padding:4px 10px;color:var(--ink2);font-family:var(--num)}
+.days-pick button[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:600}
+.days-pick small{display:block;font-size:11px;opacity:.85}
+.stepper{display:flex;align-items:center;justify-content:space-between;background:var(--surface);border-radius:18px;padding:10px}
+.stepper button{width:56px;height:56px;border-radius:50%;background:var(--fill);font-size:28px;color:var(--accent)}
+.stepper b{font-size:40px;font-family:var(--num)}
+.req-head{display:flex;align-items:center;gap:10px;padding:14px}
+.req-actions{display:flex;gap:8px;padding:6px 14px 14px}
+.req-actions button{flex:1;min-height:44px;border-radius:12px;font-size:15px;font-weight:600}
+.comment{display:block;font-size:13px;margin-top:4px;color:var(--ink2);overflow-wrap:anywhere}
+.check-line{display:flex;gap:12px;align-items:center;min-height:52px;width:100%;text-align:left;margin-top:10px}
+.item-edit{padding:10px 14px}
+.item-edit .field{margin:0}
+.obj{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:9px 12px 9px 16px;border-radius:18px;background:var(--accent-soft);color:var(--accent);margin:0 0 6px;text-align:left}
+.obj-t{flex:1;min-width:0}.obj-t b{display:block;font-size:21px;line-height:1.15;font-weight:700;letter-spacing:-.2px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obj-t small{display:block;margin-top:2px;font-size:13px;font-weight:500;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obj svg{width:22px;height:22px;flex:none;transform:rotate(90deg)}
+.bar{height:5px;border-radius:3px;background:var(--fill);margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.take{flex:none;min-width:84px;min-height:38px;border-radius:19px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:15px}
+.check{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
+[aria-pressed="true"]>.check{background:var(--accent);border-color:var(--accent);color:#fff}
+.check svg{width:16px;height:16px;stroke-width:3}
+.empty{text-align:center;color:var(--ink2);padding:34px 24px}
+.big{width:100%;min-height:72px;border-radius:22px;background:var(--accent);color:#fff;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 14px}
+.big svg{width:26px;height:26px}
+.stick{position:sticky;bottom:0;padding:10px 0 6px;background:var(--bg);z-index:2}
+.grp .chev svg{width:20px;height:20px;transition:transform .15s}
+.grp[aria-expanded="true"] .chev svg{transform:rotate(90deg)}
+.cnt{min-width:24px;height:24px;border-radius:12px;background:var(--accent);color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center;padding:0 7px}
+.big.alt{background:var(--accent-soft);color:var(--accent)}
+.big .cnt{background:#fff;color:var(--accent)}
+.row.item.picked{background:var(--ok-soft)}
+.row.item .grow{text-align:left}
+button.tag,a.tag{border:0;cursor:pointer;text-decoration:none}
+.item-card{margin-bottom:12px}
+.item-card .fld{padding:0 14px 6px}
+.qrow{display:flex;gap:8px}.qrow .field:first-child{flex:1}.qrow select.field{width:112px;flex:none}
+.pick-photo{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:15px;margin-bottom:10px;cursor:pointer}
+.thumb{display:flex;align-items:center;gap:12px;margin-bottom:10px}.thumb img{width:84px;height:84px;object-fit:cover;border-radius:12px}
+.pic{width:100%;border-radius:14px;display:block}
+.plain-link{color:var(--accent);font-size:15px;font-weight:600;min-height:32px}
+.sum-card{display:flex;align-items:center;gap:12px}
+}
+.state{display:flex;gap:14px;align-items:center;border-radius:20px;padding:14px 16px;margin-bottom:12px}
+.state .mark{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none}
+.state .mark svg{width:26px;height:26px}
+.state b{display:block;font-size:18px;line-height:1.2}
+.state span{display:block;font-size:14px;margin-top:2px;opacity:.85}
+.state.done{background:var(--ok-soft);color:var(--ok)}
+.state.done .mark{background:var(--ok);color:#fff}
+.state.draft{background:var(--owe-soft);color:var(--owe)}
+.state.draft .mark{background:var(--owe);color:#fff;font-weight:700;font-size:20px}
+.state.none{background:var(--fill);color:var(--ink2)}
+.state.none .mark{border:2px dashed var(--ink2)}
+.obj .st{width:12px;height:12px;border-radius:50%;flex:none;background:var(--owe)}
+.obj .st.ok{background:var(--ok)}
+.obj .more{min-width:20px;height:20px;border-radius:10px;background:var(--owe);color:#fff;font-size:12px;display:grid;place-items:center;padding:0 5px}
+.tag.warn{background:var(--owe-soft);color:var(--owe)}
+.day.has i{background:var(--ok)}
+.day.has i{width:7px;height:7px}
+.banner{background:var(--owe-soft);color:var(--owe);border-radius:14px;padding:11px 14px;margin-bottom:12px;font-size:15px}
+
+.dock{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);z-index:20;pointer-events:none;padding:0 12px}
+.dock>div{max-width:496px;margin:0 auto;display:flex;gap:8px;pointer-events:auto;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:8px;border-radius:22px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.dock .primary{flex:1}
+.dock .tinted{flex:none;width:auto}
+.dock .plain{width:auto;flex:none}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:21;display:flex;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:.5px solid var(--line);padding:5px 0 env(safe-area-inset-bottom,6px)}
+nav button{flex:1;min-height:52px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:500;color:var(--ink2)}
+nav button[aria-current="page"]{color:var(--accent)}
+
+.backdrop{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:520px;max-height:90vh;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-radius:24px 24px 0 0;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 18px);animation:up .26s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(40%)}}
+.sheet-head{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0 10px}
+.sheet-head h2{font-size:20px}
+.sheet .wide{margin-top:12px}
+.sheet pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;background:var(--surface);border-radius:14px;padding:14px;user-select:text;-webkit-user-select:text}
+.qty{width:76px;flex:none;margin:0;text-align:right}
+
+.toast{position:fixed;z-index:60;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);max-width:496px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 16px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.toast button{font-weight:700;min-height:32px;text-decoration:underline}
+
+.login{max-width:320px;margin:0 auto;text-align:center;padding-top:8vh}
+.login h1{font-size:28px;margin-bottom:4px}
+.dots{display:flex;gap:16px;justify-content:center;margin:30px 0}
+.dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink2)}
+.dots i.on{background:var(--ink);border-color:var(--ink)}
+.login .lbl{display:block;text-align:left;font-size:14px;color:var(--ink2);margin:14px 4px 4px}
+.login form .field{margin:0}
+.login form .wide{margin-top:18px}
+.login form+.wide{margin-top:12px}
+.login .pin-title{font-size:24px}
+a.wide{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
+.keys{display:grid;grid-template-columns:repeat(3,76px);gap:14px 22px;justify-content:center}
+.keys button{width:76px;height:76px;border-radius:50%;background:var(--surface);font-family:var(--num);font-size:30px}
+.keys button:active{background:var(--fill)}
+.keys .blank{visibility:hidden}
+.busy{position:fixed;top:0;left:0;height:3px;width:40%;background:var(--accent);z-index:70;animation:load 1s ease-in-out infinite}
+@keyframes load{from{left:-40%}to{left:100%}}
+.sync{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:35;max-width:92vw;padding:7px 14px;border-radius:16px;font-size:13px;font-weight:600;background:var(--bar);color:var(--ink2);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 4px 18px rgba(0,0,0,.16);text-align:center}
+.sync.ok{color:var(--ok)}.sync.bad{color:var(--owe)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (max-width:899px){.framed main{padding-top:calc(env(safe-area-inset-top,0px) + 36px)}}
+@media (min-width:900px){
+  main{max-width:880px;padding-bottom:110px}
+  .backdrop{align-items:center}.sheet{max-width:560px;border-radius:24px;max-height:86vh}
+  .days{margin:0 0 14px;padding:2px 0}.day{width:58px}
+  .list.cols{display:grid;grid-template-columns:1fr 1fr}
+  .login{padding-top:12vh}
+  .row:hover,.obj:hover{background:var(--fill)}
+  nav{top:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;gap:4px;padding:76px 14px 20px;border-top:0;border-right:.5px solid var(--line)}
+  nav:not(.hidden)::before{content:'FDG · Учёт объектов';position:absolute;top:26px;left:28px;font-size:17px;font-weight:700;color:var(--ink)}
+  nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 14px;border-radius:12px;font-size:15px}
+  nav button:hover{background:var(--fill)}
+  nav button[aria-current="page"]{background:var(--accent-soft)}
+  body:has(nav:not(.hidden)) main{max-width:none;margin:0;padding:30px max(40px,calc((100vw - 232px - 1040px)/2)) 120px calc(232px + max(40px,(100vw - 232px - 1040px)/2))}
+  body:has(nav:not(.hidden)) main.wide-main{padding-left:calc(232px + 28px);padding-right:28px}
+  body:has(nav:not(.hidden)) .dock{left:232px;bottom:18px}
+  body:has(nav:not(.hidden)) .dock>div{max-width:1040px}
+  body:has(nav:not(.hidden)) .list.cols{grid-template-columns:1fr 1fr 1fr}
+}
+nav .deskonly{display:none}
+.seg{display:inline-flex;background:var(--fill);border-radius:10px;padding:2px;gap:2px}
+.seg button{min-height:34px;padding:0 14px;border-radius:8px;background:transparent;color:var(--ink2);font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.gfilters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.gfilters input{min-height:38px;border-radius:10px;border:.5px solid var(--line);padding:0 12px;background:var(--surface);color:var(--ink);font-size:14px;width:230px}
+.gfilters .chip{min-height:34px;padding:0 12px;border-radius:17px;background:var(--fill);color:var(--ink);font-size:13px}
+.gfilters .chip[aria-pressed="true"]{background:var(--accent);color:#fff}
+table.grid td.sel{background:var(--accent)!important;color:#fff!important}
+.gbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.gbar b{margin-right:6px}
+.gbar button{min-height:40px;padding:0 16px;border-radius:12px}
+.req-card{background:var(--surface);border:.5px solid var(--line);border-radius:14px;margin:0 0 10px;overflow:hidden}
+.req-h{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer}
+.req-h:hover{background:var(--fill)}
+.req-h .chev{width:16px;color:var(--ink2)}
+.req-h .sub{font-size:13px;color:var(--ink2);margin-top:2px}
+.req-h .prog{width:120px;height:8px;border-radius:4px;background:var(--fill);overflow:hidden}
+.req-h .prog i{display:block;height:100%;background:var(--ok)}
+.req-h .pct{font-size:13px;color:var(--ink2);min-width:56px;text-align:right}
+.req-card table.tbl{border-top:.5px solid var(--line)}
+@media print{.req-h{cursor:default}}
+table.tbl{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums;width:100%}
+table.tbl th,table.tbl td{padding:9px 12px;border-bottom:.5px solid var(--line);text-align:right;white-space:nowrap}
+table.tbl th{position:sticky;top:0;background:linear-gradient(var(--fill),var(--fill)),var(--bg);font-weight:600;color:var(--ink2);text-align:right;z-index:2}
+table.tbl .l{text-align:left;white-space:normal}
+table.tbl th[data-act]{cursor:pointer}
+table.tbl tbody tr[data-act]{cursor:pointer}table.tbl tbody tr[data-act]:hover{background:var(--fill)}
+table.tbl tfoot td{font-weight:700;background:linear-gradient(var(--fill),var(--fill)),var(--bg)}
+.tbl-wrap{border:.5px solid var(--line);border-radius:14px;overflow:auto;max-height:calc(100vh - 250px);background:var(--surface)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 14px}
+.kpis div{background:var(--surface);border-radius:14px;padding:14px 16px}
+.kpis b{display:block;font-size:24px}.kpis span{font-size:13px;color:var(--ink2)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:90px;margin:0 0 14px;padding:10px 12px 0;background:var(--surface);border-radius:14px}
+.bars i{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.bars i.z{background:var(--fill)}
+.bars-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2);margin:-8px 4px 14px}
+@media print{
+  nav,.dock,#sync,#toast,#busy,.grid-bar,.gfilters,.grid-legend,.noprint{display:none!important}
+  body:has(nav:not(.hidden)) main,main{padding:0!important;margin:0!important;max-width:none!important}
+  .grid-wrap,.tbl-wrap{overflow:visible!important;max-height:none!important;border:0}
+  table.grid thead th,table.grid tfoot td,table.tbl th{position:static!important}
+  table.grid .nm,table.grid .sum{position:static!important}
+  .printhead{display:block!important}
+  @page{size:A4 landscape;margin:10mm}
+}
+.printhead{display:none;font-size:18px;font-weight:700;margin:0 0 8px}
+@media (max-width:1199px){.kpis{grid-template-columns:1fr 1fr}}
+.grid-wrap{overflow:auto;max-height:calc(100vh - 210px);border:.5px solid var(--line);border-radius:14px;background:var(--card,var(--bg))}
+table.grid{border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums;width:max-content;min-width:100%}
+table.grid th,table.grid td{padding:0 6px;height:34px;min-width:34px;text-align:center;border-bottom:.5px solid var(--line);border-right:.5px solid var(--line);white-space:nowrap}
+table.grid thead th{position:sticky;top:0;z-index:3;background:linear-gradient(var(--fill),var(--fill)),var(--bg);font-weight:600;color:var(--ink2)}
+table.grid tfoot td{position:sticky;bottom:0;z-index:3;background:linear-gradient(var(--fill),var(--fill)),var(--bg);font-weight:700}
+table.grid .nm{position:sticky;left:0;z-index:2;background:var(--bg);text-align:left;min-width:210px;max-width:260px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+table.grid thead .nm,table.grid tfoot .nm{z-index:4;background:linear-gradient(var(--fill),var(--fill)),var(--bg)}
+table.grid .sum{background:linear-gradient(var(--fill),var(--fill)),var(--bg);font-weight:600;min-width:84px;width:84px;max-width:84px;box-sizing:border-box;position:sticky;z-index:2}
+table.grid thead .sum,table.grid tfoot .sum{z-index:4}
+table.grid .sum:nth-last-child(1){right:0}table.grid .sum:nth-last-child(2){right:84px}table.grid .sum:nth-last-child(3){right:168px}table.grid .sum:nth-last-child(4){right:252px;border-left:.5px solid var(--line)}
+table.grid td.c{cursor:pointer}
+table.grid td.c:hover{outline:2px solid var(--accent);outline-offset:-2px}
+table.grid td.on{background:var(--accent-soft);font-weight:700}
+table.grid td.paid{background:var(--ok-soft);color:var(--ok);cursor:default;font-weight:700}
+table.grid .we{background:var(--fill)}
+table.grid td.today,table.grid th.today{box-shadow:inset 0 -2px 0 var(--accent)}
+.grid-bar{display:flex;gap:10px;align-items:center;margin:0 0 12px;flex-wrap:wrap}
+.grid-bar .grow{flex:1}.grid-bar h1{margin:0}
+.grid-bar button{min-height:38px;padding:0 14px;border-radius:10px}
+.grid-legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin:10px 2px 0}
+.grid-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+@media (min-width:900px){nav .deskonly{display:flex}}
+@media (min-width:900px) and (max-width:1199px){
+  body:has(nav:not(.hidden)) .list.cols{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div id="busy" class="busy hidden"></div>
+<main id="view"></main>
+<div id="dock" class="dock"></div>
+<nav id="nav" class="hidden"></nav>
+<div id="layer"></div>
+<div id="sync" class="sync hidden" role="status"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+'use strict';
+try { if (window.self !== window.top) document.documentElement.classList.add('framed'); } catch (e) { document.documentElement.classList.add('framed'); }
+const IS_GAS = typeof google !== 'undefined' && !!(google.script && google.script.run);
+// Адрес сервера (Apps Script). Если приложение открыто на своём адресе, оно обращается к нему.
+const API_URL = '__API_URL__';
+const IS_WEB = !IS_GAS && !!API_URL && !/^__/.test(API_URL) && location.hash !== '#demo';
+try { if (IS_WEB && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+const WD = ['вс','пн','вт','ср','чт','пт','сб'];
+const MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+
+/* ---------- мелочи ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const today = () => iso(new Date());
+const parse = s => new Date(s + 'T00:00:00');
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const short = s => s.slice(8) + '.' + s.slice(5,7);
+const long = s => parse(s).getDate() + ' ' + MONTHS[parse(s).getMonth()];
+const fmt = n => (Math.round(n * 100) / 100).toLocaleString('ru-RU');
+const tg = n => fmt(n) + ' ₸';
+const plural = (n, one, few, many) => {
+  if (n % 1) return few;
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+};
+const shifts = n => fmt(n) + ' ' + plural(n, 'смена', 'смены', 'смен');
+const people = n => n + ' ' + plural(n, 'человек', 'человека', 'человек');
+const HOURS = () => (S.data && S.data.hours) || 8;
+const hoursText = q => fmt(Math.round(q * HOURS() * 4) / 4) + ' ч';
+const dmy = s => s ? short(s) + '.' + s.slice(2,4) : 'без даты';
+const KEEP = { iqos_token: 1, iqos_phone: 1, iqos_obj: 1 };
+const cookieGet = k => { const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; };
+const cookieSet = (k, v) => { try { document.cookie = k + '=' + encodeURIComponent(v) + ';max-age=31536000;path=/;SameSite=None;Secure'; } catch (e) {} };
+const store = {
+  get(k, d) {
+    try { const v = localStorage.getItem(k); if (v !== null) return JSON.parse(v); } catch (e) {}
+    if (KEEP[k]) { try { const c = cookieGet(k); if (c !== null) { const x = JSON.parse(c); store.set(k, x); return x; } } catch (e) {} }
+    return d;
+  },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    if (KEEP[k]) cookieSet(k, JSON.stringify(v));
+  }
+};
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+const ICON = {
+  people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3.2-6 6.5-6s5.900 2 6.500 6"/><path d="M16 5a3.5 3.5 0 0 1 0 6.500M18 14.5c2 .8 3.200 2.6 3.500 5.500"/>',
+  wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M6 6l10-3v3M16 13h2"/>',
+  box:'<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>',
+  cal:'<rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
+  user:'<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20.500c1-4 4-5.700 7.500-5.700s6.500 1.700 7.500 5.700"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>',
+  list:'<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',
+  back:'<path d="M15 6l-6 6 6 6"/>',
+  chart:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  tick:'<path d="M5 12.500l4.500 4.500L19 7.500"/>'
+};
+const icon = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>';
+
+/* ---------- состояние ---------- */
+const S = {
+  pin: store.get('iqos_token', ''), obj: store.get('iqos_obj', ''), typed: '', step: store.get('iqos_phone', '') ? 'pin' : 'login', phone: store.get('iqos_phone', ''), form: { first: '', last: '', phone: '' }, waiting: null, user: null, tab: 'shifts', date: today(),
+  data: null, drafts: {}, who: 'all', q: '',
+  payView: 'due', skip: new Set(), matView: 'wait', open: {}, mat: 'home', recv: new Set(), by: 'day', hper: 'all', hq: '', adj: {}, sum: null,
+  sheet: null, loading: 0, saving: false, busy: false, seq: 0
+};
+const isAdmin = () => S.user && S.user.role === 'admin';
+const isSupply = () => S.user && S.user.role === 'supply';
+const draft = () => S.drafts[S.date] || {};
+const draftCount = () => Object.keys(draft()).length;
+const qOf = w => draft()[w.calRow] ? draft()[w.calRow].to : w.day.q;
+const find = row => S.data.workers.find(x => x.calRow === row);
+
+/* ---------- связь с таблицей ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function rawCall(name, args, obj) {
+  const a = args.slice();
+  if (a.length && typeof a[0] === 'string' && obj) a[0] = a[0] + '\n' + obj;
+  if (IS_WEB) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+    return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: name, args: a }), signal: ctl.signal })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => { if (j && j.exception) throw new Error(j.error); return j; })
+      .finally(() => clearTimeout(timer));
+  }
+  return IS_GAS
+    ? new Promise((ok, fail) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[name](...a))
+    : new Promise(ok => setTimeout(() => ok(DEMO[name](...a)), 120));
+}
+function api(name, ...args) {
+  S.loading++; $('busy').classList.remove('hidden');
+  const done = () => { if (--S.loading === 0) $('busy').classList.add('hidden'); };
+  return rawCall(name, args, args.length && args[0] === S.pin ? S.obj : '').then(
+    r => { done(); if (!r.ok && !(r.denied && name === 'getAppData')) toast(r.error); return r; },
+    e => { done(); toast('Нет связи с таблицей. Проверьте интернет и повторите.'); return { ok: false, error: String(e) }; }
+  );
+}
+// то же без полоски загрузки и сообщений: для фонового обновления
+const apiQuiet = (name, ...args) => rawCall(name, args, args.length && args[0] === S.pin ? S.obj : '').catch(e => ({ ok: false, error: String(e) }));
+
+/* ---------- очередь записи: экран обновляется сразу, таблица — в фоне ---------- */
+const Q = { items: store.get('iqos_outbox', []), running: false, err: false, done: false };
+const qSave = () => store.set('iqos_outbox', Q.items);
+let syncTimer = 0;
+function syncView() {
+  const el = $('sync'); if (!el) return;
+  clearTimeout(syncTimer);
+  const n = Q.items.length;
+  if (n) { el.className = 'sync' + (Q.err ? ' bad' : ''); el.textContent = Q.err ? 'Нет связи. Сохранено в телефоне, отправлю позже (' + n + ')' : 'Записываю в таблицу… ' + n; }
+  else if (Q.done) { Q.done = false; el.className = 'sync ok'; el.textContent = '✓ Всё записано в таблицу'; syncTimer = setTimeout(() => { el.className = 'sync hidden'; }, 1800); }
+  else el.className = 'sync hidden';
+}
+function enqueue(name, args, meta) {
+  Q.items.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), pin: S.pin, obj: S.obj, name, args, meta: meta || null, tries: 0 });
+  qSave(); syncView(); runQueue();
+}
+// у записанного на сервере человека настоящий номер строки: подменяем временный номер везде
+function remapRow(temp, real) {
+  if (S.data) S.data.workers.forEach(w => { if (w.calRow === temp) { w.calRow = real; delete w.pending; } });
+  Object.keys(S.drafts).forEach(d => { const o = S.drafts[d]; if (o[temp]) { o[real] = o[temp]; delete o[temp]; } });
+  saveDrafts();
+  Q.items.forEach(op => {
+    if (op.name === 'saveDay') op.args[1].forEach(ch => { if (ch.calRow === temp) ch.calRow = real; });
+    if (op.name === 'updateRate' && op.args[0] === temp) op.args[0] = real;
+  });
+}
+function forgetRow(temp) {
+  Object.keys(S.drafts).forEach(d => { delete S.drafts[d][temp]; if (!Object.keys(S.drafts[d]).length) delete S.drafts[d]; });
+  saveDrafts();
+  Q.items.forEach(op => { if (op.name === 'saveDay') op.args[1] = op.args[1].filter(ch => ch.calRow !== temp); });
+  Q.items = Q.items.filter(op => !(op.name === 'saveDay' && !op.args[1].length) && !(op.name === 'updateRate' && op.args[0] === temp));
+}
+async function runQueue() {
+  if (Q.running) return;
+  Q.running = true;
+  while (Q.items.length) {
+    const op = Q.items[0];
+    let res = null;
+    try { res = await rawCall(op.name, [op.pin, ...op.args], op.obj); Q.err = false; }
+    catch (e) {
+      if (navigator.onLine === false) { Q.err = true; syncView(); await sleep(3000); continue; }
+      op.tries++;
+      if (op.tries < 4) { Q.err = true; syncView(); await sleep(2000 * op.tries); continue; }
+      Q.err = false; toast('Не удалось записать в таблицу: ' + String(e && e.message || e).slice(0, 120));
+      if (op.meta && op.meta.temp) forgetRow(op.meta.temp);
+      Q.items.shift(); qSave(); syncView(); continue;
+    }
+    Q.err = false;
+    if (res && res.ok) {
+      if (op.name === 'addWorker' && op.meta && op.meta.temp) remapRow(op.meta.temp, res.calRow);
+      if (op.name === 'saveDay' && res.conflicts && res.conflicts.length) toast('Не записано, в таблице уже другое значение: ' + res.conflicts.join(', '));
+      if (op.name === 'receiveMaterials' && res.count < op.args[0].length) toast('Часть строк в таблице изменилась, обновил данные');
+    } else {
+      toast((res && res.error) || 'Не записалось');
+      if (op.meta && op.meta.temp) forgetRow(op.meta.temp);
+    }
+    Q.items.shift(); qSave(); Q.done = true; syncView();
+  }
+  Q.running = false;
+  syncView();
+  softLoad();
+}
+async function drain() { for (let i = 0; i < 80 && (Q.running || Q.items.length); i++) await sleep(250); }
+// тихое обновление данных с сервера (без полоски загрузки)
+async function softLoad() {
+  if (!S.pin || S.waiting || !S.data || Q.running || Q.items.length || S.busy || S.saving) return;
+  if (S.sheet) { setTimeout(softLoad, 6000); return; }
+  const seq = ++S.seq, date = S.date;
+  const res = await apiQuiet('getAppData', S.pin, date);
+  if (seq !== S.seq || !res.ok || Q.running || Q.items.length || S.sheet || S.date !== date) return;
+  S.data = res; setUser(res.user); saveCache(); render();
+  if (S.tab === 'sum') loadSum();
+}
+function saveCache() {
+  if (!S.data) return;
+  const c = { pin: S.pin, obj: S.obj, date: S.data.date, data: S.data };
+  try { if (JSON.stringify(c).length < 900000) localStorage.setItem('iqos_cache', JSON.stringify(c)); } catch (e) { /* не страшно */ }
+}
+window.addEventListener('online', () => { Q.err = false; runQueue(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); softLoad(); } });
+setInterval(() => { if (!document.hidden) softLoad(); }, 60000);
+
+const draftsKey = () => 'iqos_drafts_' + (S.user ? S.user.name : '') + '_' + S.obj;
+const saveDrafts = () => store.set(draftsKey(), S.drafts);
+function setUser(user) {
+  const changed = !S.user || S.user.name !== user.name;
+  S.user = user;
+  if (changed) S.drafts = store.get(draftsKey(), {});
+}
+async function load() {
+  if (Q.running || Q.items.length) await drain();
+  const seq = ++S.seq;
+  const date = S.date;
+  const res = await api('getAppData', S.pin, date);
+  if (seq !== S.seq) return;
+  if (res.denied) {
+    if (S.obj) { S.obj = ''; store.set('iqos_obj', ''); return load(); }
+    const me = await api('whoami', S.pin);
+    if (seq !== S.seq || !me.ok) return;
+    if (!me.found) return logout();
+    S.waiting = me; S.user = null; S.data = null; closeSheet(); return render();
+  }
+  if (!res.ok) return;
+  S.waiting = null;
+  if (S.obj !== res.object.id) { S.obj = res.object.id; store.set('iqos_obj', S.obj); S.user = null; }
+  setUser(res.user);
+  S.data = res;
+  saveCache();
+  render();
+  if (S.tab === 'sum') loadSum();
+}
+async function loadSum() {
+  const res = await api('summary', S.pin, S.date);
+  if (res.ok && S.tab === 'sum') { S.sum = res; render(); }
+}
+
+/* ---------- вход и регистрация ---------- */
+function phoneDigits(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 10) d = '7' + d;
+  if (d.length === 11 && d[0] === '8') d = '7' + d.slice(1);
+  return d.length >= 11 && d.length <= 15 ? d : '';
+}
+const phoneText = p => /^7\d{10}$/.test(p) ? '+7 ' + p.slice(1, 4) + ' ' + p.slice(4, 7) + ' ' + p.slice(7, 9) + ' ' + p.slice(9) : '+' + p;
+function go(step) { S.step = step; S.typed = ''; render(); window.scrollTo(0, 0); }
+function logout() {
+  closeSheet(); S.seq++; S.user = null; S.data = null; S.waiting = null; S.pin = ''; S.drafts = {}; S.skip.clear(); S.adj = {}; S.recv = new Set(); S.mat = 'home';
+  store.set('iqos_token', '');
+  try { localStorage.removeItem('iqos_cache'); } catch (e) { /* ничего */ }
+  go(S.phone ? 'pin' : 'login');
+}
+function signedIn(token, phone) {
+  S.pin = token; S.phone = phone; S.tab = 'shifts'; S.user = null; S.data = null; S.typed = '';
+  S.form = { first: '', last: '', phone: '' };
+  store.set('iqos_token', token);
+  store.set('iqos_phone', phone);
+  render();
+  load();
+}
+async function enter(pin) {
+  if (S.busy) return;
+  const phone = phoneDigits(S.phone);
+  S.busy = true;
+  const res = await api('login', phone, pin);
+  S.busy = false; S.typed = '';
+  if (!res.ok) return render();
+  signedIn(res.token, phone);
+}
+async function sendRequest() {
+  if (S.busy) return;
+  const phone = phoneDigits(S.form.phone);
+  S.busy = true;
+  const res = await api('register', { first: S.form.first, last: S.form.last, phone });
+  S.busy = false;
+  if (!res.ok) return;
+  S.phone = phone; store.set('iqos_phone', phone);
+  S.form = { first: '', last: '', phone: '' };
+  go('pin');
+  toast('Заявка отправлена руководителю');
+}
+function switchObject(id) {
+  closeSheet();
+  S.obj = id; store.set('iqos_obj', id);
+  S.data = null; S.user = null; S.drafts = {}; S.skip.clear(); S.open = {}; S.q = ''; S.who = 'all'; S.tab = 'shifts'; S.mat = 'home'; S.recv = new Set(); S.adj = {}; S.sum = null;
+  render(); load();
+}
+function key(k) {
+  if (S.step !== 'pin' || S.busy) return;
+  if (k === 'del') S.typed = S.typed.slice(0, -1);
+  else if (S.typed.length < 4) S.typed += k;
+  render();
+  if (S.typed.length === 4) enter(S.typed);
+}
+const input = (id, label, value, attrs) => '<label class="lbl" for="' + id + '">' + label + '</label><input class="field" id="' + id + '" value="' + esc(value) + '" ' + attrs + '>';
+function loginView() {
+  const demo = (IS_GAS || IS_WEB) ? '' : '<p class="sub" style="margin-top:24px">Демо с выдуманными данными.<br>Руководитель: 700 000 00 01, ПИН 1111<br>Прораб: 700 000 00 02, ПИН 2222<br>Снабжение: 700 000 00 03, ПИН 3333</p>';
+  if (S.step === 'login') return '<div class="login"><h1>FDG Объекты</h1><p class="sub">Вход по номеру телефона</p>' +
+    '<form data-form="login">' + input('lPhone', 'Телефон', S.form.phone, 'type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00"') +
+    '<button class="wide primary" type="submit">Войти</button></form><button class="wide tinted" data-act="go" data-v="register">Зарегистрироваться</button>' + demo + '</div>';
+  if (S.step === 'register') return '<div class="login"><h1>Регистрация</h1><p class="sub">Это будет ваш аккаунт</p>' +
+    '<form data-form="register">' + input('rFirst', 'Имя', S.form.first, 'autocomplete="given-name" autocapitalize="words"') +
+    input('rLast', 'Фамилия', S.form.last, 'autocomplete="family-name" autocapitalize="words"') +
+    input('rPhone', 'Телефон', S.form.phone, 'type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00"') +
+    '<button class="wide primary" type="submit">Отправить заявку</button></form><button class="wide plain" data-act="go" data-v="login">У меня уже есть аккаунт</button></div>';
+  const keys = ['1','2','3','4','5','6','7','8','9','','0','del'].map(k =>
+    k === '' ? '<button class="blank" disabled></button>' :
+    '<button data-act="key" data-v="' + k + '" aria-label="' + (k === 'del' ? 'Стереть' : k) + '">' + (k === 'del' ? '⌫' : k) + '</button>').join('');
+  return '<div class="login"><h1 class="pin-title">Введите ПИН-код</h1><p class="sub">' + phoneText(S.phone) + '<br>ПИН-код присылает руководитель</p>' +
+    '<div class="dots">' + [0,1,2,3].map(i => '<i class="' + (i < S.typed.length ? 'on' : '') + '"></i>').join('') + '</div>' +
+    '<div class="keys">' + keys + '</div><button class="wide plain" style="margin-top:16px" data-act="otherPhone">Другой номер</button>' + demo + '</div>';
+}
+function waitingView() {
+  return '<div class="login"><h1 class="pin-title">Нет доступа</h1><p class="sub">' + esc(S.waiting.name) + ', ' + phoneText(S.phone) + '</p>' +
+    '<div class="banner" style="margin-top:20px">' + (S.waiting.noAdmin
+      ? 'Руководитель ещё не назначен. Откройте таблицу «FDG Объекты», лист «Пользователи», и в колонке «Роль» впишите «Руководитель».'
+      : 'Сейчас вам не открыт ни один объект. Напишите руководителю.') + '</div>' +
+    '<button class="wide primary" data-act="reload">Проверить доступ</button><button class="wide plain" data-act="logout">Выйти</button></div>';
+}
+
+/* ---------- экран «Смены» ---------- */
+function dayStrip() {
+  const t = today();
+  let from = addDays(t, -21), to = addDays(t, 6);
+  if (S.date < from) from = addDays(S.date, -7);
+  if (S.date > to) to = addDays(S.date, 7);
+  let html = '';
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const cls = ['day', d === t ? 'today' : '', S.data.marked[d] ? 'has' : '', S.drafts[d] ? 'draft' : ''].join(' ');
+    html += '<button class="' + cls + '" data-act="date" data-v="' + d + '"' + (d === S.date ? ' aria-current="date"' : '') +
+      ' aria-label="' + long(d) + '"><small>' + WD[parse(d).getDay()] + '</small><b class="num">' + parse(d).getDate() + '</b><i></i></button>';
+  }
+  return '<div class="days" id="days">' + html + '</div>';
+}
+
+function blockedReason() {
+  if (S.data.date !== S.date) return 'Загружаю день…';
+  if (!S.data.dateInCalendar) return 'Этой даты нет в листе «Календарь». Добавьте колонку в таблице.';
+  if (S.date > today()) return 'Этот день ещё не наступил, отмечать нельзя.';
+  return '';
+}
+
+// Убранные с объекта не показываются, если за этот день у них нет смены
+const onSite = () => S.data.workers.filter(w => !w.hidden || qOf(w) > 0 || w.day.q > 0);
+const otherText = w => w.elsewhere.map(e => (e.object || 'другой объект') + ' ' + hoursText(e.q)).join(', ');
+const roleKey = r => (r || '').trim().toLowerCase() || '—';
+const ROLE_RANK = [/прораб|бригадир/, /объ[её]мщик/, /электр/, /монтаж/, /подсобн/];
+const roleRank = k => { const i = ROLE_RANK.findIndex(re => re.test(k)); return i < 0 ? 99 : i; };
+function groupsOf(list) {
+  const map = new Map();
+  list.forEach(w => {
+    const k = roleKey(w.role);
+    if (!map.has(k)) map.set(k, { key: k, label: (w.role || '').trim() ? w.role.trim().replace(/^./, c => c.toUpperCase()) : 'Без должности', items: [] });
+    map.get(k).items.push(w);
+  });
+  return [...map.values()].sort((a, b) => roleRank(a.key) - roleRank(b.key) || a.label.localeCompare(b.label, 'ru'));
+}
+function statePanel(ws) {
+  const st = reportState(S.obj), saved = ws.filter(w => w.day.q > 0).length;
+  if (st === 'draft') return reportCount(S.obj)
+    ? '<div class="state draft"><div class="mark">!</div><div><b>Есть изменения, не внесены</b><span>Нажмите «Обновить отчёт» внизу</span></div></div>'
+    : '<div class="state draft"><div class="mark">!</div><div><b>Отчёт не внесён</b><span>Отмечено ' + draftCount() + ', нажмите «Внести в отчёт» внизу</span></div></div>';
+  if (st === 'done') {
+    const last = S.data.workers.filter(w => w.mark && w.day.q).map(w => w.mark).sort((a, b) => a.at < b.at ? 1 : -1)[0];
+    return '<div class="state done"><div class="mark">' + icon('tick') + '</div><div><b>Отчёт внесён</b><span>' + people(saved) + (last ? ' · ' + esc(last.by) + ', ' + last.at.slice(11) : '') + '</span></div></div>';
+  }
+  return '<div class="state none"><div class="mark"></div><div><b>Отчёт не внесён</b><span>Отметьте тех, кто вышел на объект</span></div></div>';
+}
+const dayTitle = () => S.date === today() ? 'Сегодня' : S.date === addDays(today(), -1) ? 'Вчера' : long(S.date);
+const daySub = () => WD[parse(S.date).getDay()] + ', ' + long(S.date) + ' · ' + esc(S.user.name);
+const dateTool = () => '<label class="round" aria-label="Выбрать дату">' + icon('cal') + '<input type="date" id="picker" value="' + S.date + '"></label>';
+
+// Главный экран: статус, одна большая кнопка и только что отмеченные люди
+function shiftsView() {
+  const ws = onSite(), why = blockedReason(), last = S.data.lastDay;
+  const fresh = ws.filter(w => draft()[w.calRow] && w.day.q === 0 && qOf(w) > 0);
+  const inReport = ws.filter(w => w.day.q > 0).length;
+  return head(dayTitle(), daySub(), dateTool()) + dayStrip() +
+    (why ? '<div class="banner">' + why + '</div>' : statePanel(ws) +
+      '<button class="big" data-act="addPeople">' + icon('plus') + (inReport || fresh.length ? 'Добавить людей' : 'Отметить людей') + '</button>' +
+      (!inReport && !fresh.length && last ? '<button class="wide tinted" data-act="repeat" style="margin-bottom:12px">Как ' + long(last.date) + ' (' + people(Object.keys(last.values).length) + ')</button>' : '') +
+      (fresh.length ? '<div class="group-title">Отмечены сейчас · ' + fresh.length + '</div><div class="list">' + fresh.map(w =>
+        '<div class="row"><span class="grow"><span class="title">' + esc(w.fio) + '</span><span class="meta">' + esc(w.role) + '</span></span>' +
+        '<button class="take" data-act="mark" data-row="' + w.calRow + '" aria-label="Убрать: ' + esc(w.fio) + '">Убрать</button></div>').join('') + '</div>' : '') +
+      (inReport && !fresh.length ? '<p class="hint" style="text-align:center">Кто в отчёте и сколько часов — на вкладке «На объекте».</p>' : ''));
+}
+
+// Сводка по объектам (руководитель)
+function sumView() {
+  const d = S.sum && S.sum.objects;
+  const done = d ? d.filter(o => o.reported).length : 0;
+  return head('Сводка', daySub(), dateTool()) + dayStrip() +
+    (!d ? '<div class="empty">Считаю по объектам…</div>' :
+      '<div class="stats"><div><b class="num">' + done + ' из ' + d.length + '</b><span>отчётов внесено</span></div></div>' +
+      '<div class="list cols">' + d.map(o => '<button class="row" data-act="object" data-v="' + esc(o.id) + '"><span class="grow"><span class="title">' + esc(o.name) + '</span><span class="meta">' +
+        (o.ok ? 'Ждём материалов: ' + o.waiting + (o.deferred ? ' · отложено: ' + o.deferred : '') : 'таблица не открылась') + '</span></span>' +
+        (o.ok ? (o.reported ? '<span class="tag ok">✓ ' + people(o.people) + '</span>' : '<span class="tag warn">отчёт не внесён</span>') : '') + '<span class="sub">' + icon('chev') + '</span></button>').join('') + '</div>');
+}
+
+// Вкладка «На объекте»: кто в отчёте, часы и история изменений за день
+function siteView() {
+  const why = blockedReason(), on = onSite().filter(w => qOf(w) > 0);
+  const total = on.reduce((a, w) => a + qOf(w) * (w.rate || 0), 0);
+  const log = S.data.dayLog || [];
+  const hrs = v => Number(v) ? hoursText(Number(v)) : 'не было';
+  return head('На объекте', daySub(), dateTool()) + dayStrip() +
+    (why ? '<div class="banner">' + why + '</div>' : statePanel(S.data.workers)) +
+    '<div class="stats"><div><b class="num">' + on.length + '</b><span>' + plural(on.length, 'человек', 'человека', 'человек') + '</span></div>' +
+    (isAdmin() ? '<div><b class="num">' + tg(total) + '</b><span>начислено за день</span></div>' : '') + '</div>' +
+    (on.length ? '<p class="hint">Нажмите на человека, чтобы изменить часы.</p><div class="list">' + on.map(w => {
+      const info = [esc(w.role), hoursText(qOf(w))];
+      if (isAdmin()) info.push(w.rate ? tg(qOf(w) * w.rate) : 'нет ставки');
+      if (w.day.paid) info.push('оплачено');
+      if (w.elsewhere.length) info.push('ещё: ' + esc(otherText(w)));
+      return '<button class="row" data-act="person" data-row="' + w.calRow + '"><span class="grow"><span class="title">' + esc(w.fio) + (draft()[w.calRow] ? '<span class="tag warn">не внесено</span>' : '') + '</span><span class="meta num">' + info.join(' · ') + '</span></span><span class="sub">' + icon('chev') + '</span></button>';
+    }).join('') + '</div>' : '<div class="list empty">Отчёт пуст. Отметьте людей на вкладке «Смены».</div>') +
+    (log.length ? '<div class="group-title">История за день</div><div class="list">' + log.map(e =>
+      '<div class="row"><span class="grow"><span class="title">' + esc(e.target) + '</span><span class="meta num">' + hrs(e.from) + ' → ' + (Number(e.to) ? hoursText(Number(e.to)) : 'снят') + '</span></span><span class="sub num">' + esc(e.by) + '<br>' + e.at.slice(11) + '</span></div>').join('') + '</div>' : '');
+}
+
+function setDraft(w, q) {
+  const d = S.drafts[S.date] || (S.drafts[S.date] = {});
+  if (Math.abs(q - w.day.q) < .001) delete d[w.calRow];
+  else d[w.calRow] = { fio: w.fio, from: w.day.q, to: q };
+  if (!Object.keys(d).length) delete S.drafts[S.date];
+  saveDrafts();
+}
+const canEdit = w => w && !blockedReason() && !w.day.paid && !w.day.other;
+function mark(row) {
+  const w = find(row);
+  if (!canEdit(w)) return;
+  // повторная отметка возвращает часы, которые уже записаны в таблице
+  setDraft(w, qOf(w) > 0 ? 0 : (w.day.q || 1));
+  render();
+}
+function repeatLast() {
+  onSite().forEach(w => { if (S.data.lastDay.values[w.calRow] && canEdit(w) && !qOf(w)) setDraft(w, 1); });
+  render();
+  toast('Подставил людей. Проверьте и сохраните.');
+}
+function applyShifts(date, changes) {
+  const stamp = { by: S.user.name, at: date + ' ' + new Date().toTimeString().slice(0, 5) };
+  let delta = 0;
+  changes.forEach(ch => {
+    const w = find(ch.calRow); if (!w) return;
+    if (ch.from <= 0 && ch.to > 0) delta++; if (ch.from > 0 && ch.to <= 0) delta--;
+    w.day = { q: ch.to, paid: false, other: '' };
+    w.mark = ch.to > 0 ? stamp : null;
+    if (w.shifts) {
+      w.shifts = w.shifts.filter(x => x.date !== date);
+      if (ch.to > 0) w.shifts.push({ date, q: ch.to, paid: false });
+      w.shifts.sort((a, b) => a.date.localeCompare(b.date));
+      w.unpaid = w.shifts.filter(x => !x.paid);
+    }
+  });
+  const n = Math.max(0, (S.data.marked[date] || 0) + delta);
+  if (n) S.data.marked[date] = n; else delete S.data.marked[date];
+  if (S.data.reports && date === S.data.date) S.data.reports[S.obj] = S.data.workers.filter(w => w.day.q > 0).length;
+}
+function save() {
+  if (S.saving) return;
+  const date = S.date;
+  const changes = Object.entries(draft()).map(([row, c]) => ({ calRow: +row, fio: c.fio, from: c.from, to: c.to }));
+  if (!changes.length) return;
+  applyShifts(date, changes);
+  delete S.drafts[date];
+  saveDrafts();
+  enqueue('saveDay', [date, changes]);
+  render();
+  toast('Отчёт внесён');
+}
+
+/* ---------- экран «Оплата» ---------- */
+const dayKey = (w, d) => w.calRow + '|' + d.date;
+const chosen = w => w.unpaid.filter(d => !S.skip.has(dayKey(w, d)));
+function calc(w) {
+  const days = chosen(w);
+  const base = days.reduce((a, d) => a + d.q, 0) * w.rate;
+  const overtime = days.length ? w.overtime : 0;
+  const advance = days.length ? Math.min(w.advance, base + overtime) : 0;
+  const adj = S.adj[w.calRow], delta = adj && days.length ? adj.delta : 0;
+  return { days, base, overtime, advance, delta, reason: adj ? adj.reason : '', amount: Math.round((base + overtime - advance + delta) * 100) / 100 };
+}
+// Получатель — первая строка реквизитов: на одну карту могут платить за нескольких
+function payGroups() {
+  const map = new Map();
+  S.data.workers.filter(w => w.unpaid.length).forEach(w => {
+    const first = w.requisites.split('\n')[0].trim();
+    const has = first && !/не предоставлен|уточня/i.test(first);
+    const k = has ? w.requisites.replace(/\s+/g, '') : 'row' + w.calRow;
+    if (!map.has(k)) map.set(k, { name: has ? first : w.fio, requisites: has ? w.requisites : '', workers: [] });
+    map.get(k).workers.push(w);
+  });
+  return [...map.values()];
+}
+const sumOf = ws => ws.reduce((a, w) => a + (w.rate ? calc(w).amount : 0), 0);
+const payable = ws => ws.filter(w => w.rate && chosen(w).length);
+
+const owing = () => S.data.workers.filter(w => w.unpaid.length);
+function dueView() {
+  const all = owing();
+  if (!all.length) return '<div class="list empty">Долгов нет. Новые дни появятся здесь после сохранения смен.</div>';
+  const noRate = all.filter(w => !w.rate).map(w => w.fio);
+  const count = all.reduce((a, w) => a + chosen(w).reduce((b, d) => b + d.q, 0), 0);
+  const dates = [...new Set(all.flatMap(w => w.unpaid.map(d => d.date)))].sort().reverse();
+  const hero = '<div class="hero"><b class="num">' + tg(sumOf(all)) + '</b><span class="sub">за ' + shifts(count) + '. Нажмите на имя: реквизиты и все смены.</span></div>' +
+    (noRate.length ? '<div class="banner">Нет ставки, в сумму не вошли: ' + esc(noRate.join(', ')) + '</div>' : '');
+  if (S.by === 'person') return hero + '<div class="list cols">' + all.map(w => {
+    const ds = w.unpaid.map(d => short(d.date));
+    return '<button class="row" data-act="person" data-row="' + w.calRow + '"><span class="grow"><span class="title">' + esc(w.fio) + (w.minor ? '<span class="tag owe">до 18</span>' : '') + '</span><span class="meta num">' +
+      shifts(chosen(w).reduce((a, d) => a + d.q, 0)) + ' · ' + ds.slice(0, 6).join(', ') + (ds.length > 6 ? '…' : '') + '</span></span><span class="money">' + (w.rate ? tg(calc(w).amount) : 'нет ставки') + '</span><span class="sub">' + icon('chev') + '</span></button>';
+  }).join('') + '</div>';
+  return hero +
+    dates.map(date => {
+      const rows = all.map(w => ({ w, d: w.unpaid.find(x => x.date === date) })).filter(x => x.d);
+      const sum = rows.reduce((a, x) => a + (S.skip.has(dayKey(x.w, x.d)) ? 0 : x.d.q * x.w.rate), 0);
+      return '<div class="group-title"><span>' + long(date) + ', ' + WD[parse(date).getDay()] + '</span><span class="num">' + tg(sum) + '</span></div><div class="list">' +
+        rows.map(({ w, d }) => {
+          const off = S.skip.has(dayKey(w, d));
+          const info = [Math.abs(d.q - 1) < .001 ? 'смена' : hoursText(d.q)];
+          if (off) info.push('не в этой оплате');
+          return '<button class="row" data-act="person" data-row="' + w.calRow + '"><span class="grow"><span class="title">' + esc(w.fio) +
+            (w.minor ? '<span class="tag owe">до 18</span>' : '') + '</span><span class="meta">' + info.join(' · ') + '</span></span>' +
+            '<span class="money"' + (off ? ' style="opacity:.4"' : '') + '>' + (w.rate ? tg(d.q * w.rate) : 'нет ставки') + '</span><span class="sub">' + icon('chev') + '</span></button>';
+        }).join('') + '</div>';
+    }).join('') +
+    (all.some(w => w.advance || w.overtime) ? '<p class="hint" style="margin-top:12px">Суммы по дням без аванса и переработки, итог сверху с ними.</p>' : '');
+}
+
+const ibanOf = text => ((text || '').match(/KZ[0-9A-Z]{2}(?:[ ]?[0-9A-Z]){16}/) || [''])[0].replace(/ /g, '');
+const hasReq = w => { const first = w.requisites.split('\n')[0].trim(); return !!first && !/не предоставлен|уточня/i.test(first); };
+
+// Карточка человека в разделе «Оплата»: куда отправлять и все смены
+function adjustBlock(w, c) {
+  const s = S.sheet, adj = S.adj[w.calRow];
+  const dir = s.dir || (adj && adj.delta > 0 ? 'plus' : 'minus');
+  const amt = s.draftAmt !== undefined ? s.draftAmt : (adj ? Math.abs(adj.delta) : '');
+  const why = s.draftWhy !== undefined ? s.draftWhy : (adj ? adj.reason : '');
+  return '<div class="group-title">Изменить сумму</div><div class="segmented"><button data-act="adjDir" data-v="minus" aria-pressed="' + (dir === 'minus') + '">Удержать</button><button data-act="adjDir" data-v="plus" aria-pressed="' + (dir === 'plus') + '">Доплатить</button></div>' +
+    '<input class="field num" id="aAmt" inputmode="decimal" placeholder="Сумма, ₸" value="' + esc(amt) + '"><input class="field" id="aWhy" placeholder="Причина: брак, штраф, премия…" autocomplete="off" value="' + esc(why) + '">' +
+    '<div style="display:flex;gap:8px"><button class="wide tinted" data-act="adjApply">' + (adj ? 'Обновить' : 'Применить') + '</button>' + (adj ? '<button class="wide plain" data-act="adjClear">Убрать</button>' : '') + '</div>';
+}
+function payCard(w) {
+  const c = calc(w);
+  const line = (a, b) => '<div class="row"><span class="grow">' + a + '</span><span class="money">' + b + '</span></div>';
+  const same = hasReq(w) ? S.data.workers.filter(x => x !== w && x.unpaid.length && x.requisites.replace(/\s+/g, '') === w.requisites.replace(/\s+/g, '')) : [];
+  let html = '<p class="sub">' + esc(w.role) + (w.rate ? ' · ' + tg(w.rate) + ' за смену' : '') + '</p>' +
+    (w.note ? '<div class="banner" style="margin:10px 0 0">' + esc(w.note) + '</div>' : '') +
+    '<div class="group-title">Куда отправлять</div>';
+  if (hasReq(w)) html += '<pre>' + esc(w.requisites) + '</pre><div class="pay-actions" style="padding:8px 0 0">' +
+    (ibanOf(w.requisites) ? '<button class="tinted" data-act="copyIban">Копировать счёт</button>' : '') + '<button class="tinted" data-act="copyAll">Все реквизиты</button></div>' +
+    (same.length ? '<p class="hint" style="margin-top:8px">На эти же реквизиты: ' + esc(same.map(x => x.fio + (x.rate ? ' (' + tg(calc(x).amount) + ')' : '')).join(', ')) + '</p>' : '');
+  else html += '<div class="banner">Реквизиты не указаны. Заполните колонку «Реквизиты» в «Табеле».</div>';
+
+  const list = w.shifts.slice().reverse();
+  html += '<div class="group-title"><span>Все смены</span><span class="num">' + fmt(list.reduce((a, d) => a + d.q, 0)) + ' всего</span></div>' +
+    (list.length ? '<div class="list">' + list.map(d => {
+      const name = '<span class="grow"><span class="title">' + long(d.date) + ', ' + WD[parse(d.date).getDay()] + '</span><span class="meta">' + (Math.abs(d.q - 1) < .001 ? 'смена' : hoursText(d.q)) + '</span></span>';
+      if (d.paid) return '<div class="row"><span class="box"></span>' + name + '<span class="tag ok">оплачено</span></div>';
+      const on = !S.skip.has(dayKey(w, d));
+      return '<button class="row" data-act="day" data-v="' + dayKey(w, d) + '" aria-pressed="' + on + '"><span class="box"><i>' + (on ? icon('tick') : '') + '</i></span>' + name +
+        '<span class="money">' + (w.rate ? tg(d.q * w.rate) : '—') + '</span></button>';
+    }).join('') + '</div>' : '<div class="list empty">Смен пока нет.</div>');
+
+  if (w.unpaid.length && w.rate) html += (c.advance || c.overtime || c.delta ? '<div class="group-title">Расчёт</div><div class="list">' + line('За выбранные дни', tg(c.base)) +
+    (c.advance ? line('Удержать аванс', '− ' + tg(c.advance)) : '') + (c.overtime ? line('Переработка', '+ ' + tg(c.overtime)) : '') + (c.delta ? line((c.delta < 0 ? 'Удержание: ' : 'Доплата: ') + esc(c.reason), (c.delta < 0 ? '− ' : '+ ') + tg(Math.abs(c.delta))) : '') + '</div>' : '') +
+    adjustBlock(w, c) +
+    '<button class="wide primary" data-act="payOne"' + (c.days.length ? '' : ' disabled') + '>' + (c.days.length ? 'Оплатить ' + tg(c.amount) : 'Выберите дни') + '</button>';
+
+  html += w.hasTab ? '<div class="group-title">Ставка за смену, ₸</div><div style="display:flex;gap:8px"><input class="field" id="rate" inputmode="numeric" value="' + (w.rate || '') + '" style="margin:0"><button class="take" data-act="rate">Сохранить</button></div>'
+    : '<div class="banner" style="margin-top:14px">Этого человека нет в «Табеле», поэтому нет ставки.</div>';
+  return html;
+}
+
+function historyRows() {
+  const cutoff = S.hper === 'week' ? addDays(today(), -7) : S.hper === 'month' ? addDays(today(), -31) : '';
+  const q = S.hq.trim().toLowerCase();
+  return S.data.history.filter(p => (!cutoff || p.date >= cutoff) && (!q || p.fio.toLowerCase().includes(q)));
+}
+const payRow = (p, sub) => '<button class="row" data-act="payment" data-v="' + p.id + '"><span class="grow"><span class="title">' + esc(sub === 'date' ? long(p.date) : p.fio) + (p.cancelled ? '<span class="tag owe">отменено</span>' : '') + (p.adjust ? '<span class="tag warn">' + (p.adjust < 0 ? 'удержано' : 'доплата') + '</span>' : '') +
+  '</span><span class="meta num">' + (sub === 'date' ? 'за ' : 'за ') + p.days.map(d => short(d.date)).join(', ') + '</span></span><span class="money"' + (p.cancelled ? ' style="text-decoration:line-through;opacity:.5"' : '') + '>' + tg(p.amount) + '</span></button>';
+function historyList() {
+  const list = historyRows();
+  if (!S.data.history.length) return '<div class="list empty">Здесь появятся оплаты, отмеченные в приложении. Они же сохраняются в листе «История оплат».</div>';
+  if (!list.length) return '<div class="list empty">За этот период ничего не нашлось.</div>';
+  const total = list.reduce((a, p) => a + (p.cancelled ? 0 : p.amount), 0);
+  const top = '<div class="hero"><b class="num">' + tg(total) + '</b><span class="sub">выплачено · ' + list.filter(p => !p.cancelled).length + ' ' + plural(list.filter(p => !p.cancelled).length, 'оплата', 'оплаты', 'оплат') + '</span></div>';
+  const keys = S.by === 'person' ? [...new Set(list.map(p => p.fio))] : [...new Set(list.map(p => p.date))];
+  return top + '<div class="' + (S.by === 'person' ? '' : '') + '">' + keys.map(k => {
+    const items = list.filter(p => (S.by === 'person' ? p.fio : p.date) === k);
+    return '<div class="group-title"><span>' + esc(S.by === 'person' ? k : long(k)) + '</span><span class="num">' + tg(items.reduce((a, p) => a + (p.cancelled ? 0 : p.amount), 0)) + '</span></div><div class="list">' +
+      items.map(p => payRow(p, S.by === 'person' ? 'date' : 'name')).join('') + '</div>';
+  }).join('') + '</div>' + '<button class="wide tinted" style="margin-top:14px" data-act="exportCsv">Скачать таблицу для Excel</button>';
+}
+function historyView() {
+  return '<div class="segmented">' + seg('hper', 'week', S.hper, 'Неделя') + seg('hper', 'month', S.hper, 'Месяц') + seg('hper', 'all', S.hper, 'Всё') + '</div>' +
+    '<input class="field" id="hsearch" type="search" placeholder="Найти по имени" value="' + esc(S.hq) + '"><div id="hist">' + historyList() + '</div>';
+}
+function csvOf(list) {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const head = ['Дата оплаты', 'ФИО', 'За какие дни', 'Ставка', 'Начислено', 'Аванс', 'Переработка', 'Изменение', 'Причина', 'Выплачено', 'Статус'];
+  return '\ufeff' + [head].concat(list.map(p => [dmy(p.date), p.fio, p.days.map(d => short(d.date)).join(' '), p.rate, p.base, p.advance, p.overtime, p.adjust || '', p.reason || '', p.amount, p.cancelled ? 'Отменено' : 'Проведено']))
+    .map(r => r.map(q).join(';')).join('\r\n');
+}
+
+function payView() {
+  return head('Оплата', S.payView === 'due' ? 'Неоплаченные дни' : 'История оплат') +
+    '<div class="segmented">' + seg('payView','due',S.payView,'К оплате') + seg('payView','history',S.payView,'История') + '</div>' +
+    '<div class="segmented">' + seg('by','day',S.by,'По дням') + seg('by','person',S.by,'По людям') + '</div>' +
+    (S.payView === 'due' ? dueView() : historyView());
+}
+
+function paySheetText() {
+  let n = 0, total = 0;
+  const blocks = payGroups().filter(g => sumOf(g.workers) > 0).map(g => {
+    total += sumOf(g.workers);
+    return ++n + '. ' + g.name + ' — ' + tg(sumOf(g.workers)) + '\n' +
+      payable(g.workers).map(w => '• ' + w.fio + ': ' + tg(calc(w).amount) + ' (' + chosen(w).map(d => short(d.date)).join(', ') + ')').join('\n') +
+      '\n' + (g.requisites || 'Реквизиты не предоставлены');
+  });
+  return 'Заявка на оплату, ' + S.data.object.name + '\n\n' + blocks.join('\n\n') + '\n\nИтого: ' + tg(total);
+}
+
+async function doPay() {
+  const paidRows = S.sheet.workers.map(w => w.calRow);
+  const entries = S.sheet.workers.map(w => { const c = calc(w); return { calRow: w.calRow, fio: w.fio, days: c.days, adjust: true, expect: c.amount, extra: { delta: c.delta, reason: c.reason } }; });
+  closeSheet();
+  const res = await api('pay', S.pin, entries);
+  await load();
+  if (res.ok) { paidRows.forEach(r => delete S.adj[r]); S.skip.clear(); render(); toast('Оплата записана в историю', { label: 'Отменить', run: () => cancelPay(res.ids) }); }
+}
+async function cancelPay(ids) {
+  closeSheet();
+  const res = await api('cancelPayments', S.pin, ids);
+  if (!res.ok) return;
+  await load();
+  toast(res.skipped ? 'Часть оплат не отменена: строки в таблице изменились' : 'Оплата отменена, дни вернулись в долг');
+}
+
+/* ---------- экран «Материалы» ---------- */
+const need = m => m.ordered || m.planned || 0;
+const left = m => Math.max(0, Math.round((need(m) - m.onSite) * 1000) / 1000);
+const isHere = m => m.status === 'На объекте';
+const isHold = m => m.status === 'До востребования';
+function requests() {
+  const map = new Map();
+  S.data.materials.forEach(m => { if (!map.has(m.date)) map.set(m.date, []); map.get(m.date).push(m); });
+  return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+}
+
+const UNIT_LIST = ['шт', 'лист', 'м²', 'м.п.', 'м', 'кг', 'л', 'упак', 'пач', 'рул', 'меш', 'компл', 'пара'];
+const blankItem = () => ({ name: '', qty: '', unit: 'шт', comment: '', link: '', photo: '' });
+function compress(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(); };
+    img.src = url;
+  });
+}
+const isDeferred = m => m.status === 'Отложена';
+function applyReceive(items) {
+  items.forEach(it => {
+    const m = S.data.materials.find(x => x.row === it.row); if (!m) return;
+    m.onSite = Math.round((m.onSite + it.qty) * 1000) / 1000;
+    m.status = m.onSite >= need(m) ? 'На объекте' : 'Частично';
+    if (it.comment) m.comment = (m.comment ? m.comment + ' · ' : '') + 'принято: ' + it.comment;
+  });
+}
+let tempSeq = 0;
+function applyRequest(date, items, later) {
+  items.forEach(it => {
+    const hold = /не отправлять|до востребования/i.test(it.comment || '');
+    S.data.materials.push({ row: -(Date.now() + (++tempSeq)), date, name: it.name, unit: it.unit || 'шт', planned: it.qty, ordered: it.qty, onSite: 0,
+      status: hold ? 'До востребования' : later ? 'Отложена' : 'Нужно заказать', comment: it.comment || '', link: it.link || '', photo: false, sendOn: later || '', pending: true });
+  });
+}
+function itemRow(m, n) {
+  const amount = isHere(m) ? fmt(m.onSite || need(m)) + ' ' + m.unit :
+    m.onSite ? 'привезли ' + fmt(m.onSite) + ' из ' + fmt(need(m)) + ' ' + m.unit : fmt(need(m)) + ' ' + m.unit;
+  const act = m.pending ? '<span class="tag warn">отправляется</span>' : isHere(m) ? '<span class="tag ok">на месте</span>' : (isSupply() || isDeferred(m)) ? '' : '<button class="take" data-act="receive" data-row="' + m.row + '">Принять</button>';
+  return '<div class="row"><span class="grow"><span class="title"><b>' + n + '.</b> ' + esc(m.name) + '</span><span class="meta num">' + esc(amount) +
+    (isHold(m) ? '<span class="tag owe">до востребования</span>' : '') + (isDeferred(m) ? '<span class="tag warn">отправится ' + short(m.sendOn) + '</span>' : '') +
+    (m.photo ? '<button class="tag ok" data-act="photo" data-row="' + m.row + '">фото</button>' : '') +
+    (m.link ? '<a class="tag ok" href="' + esc(m.link) + '" target="_blank" rel="noopener noreferrer">ссылка</a>' : '') + '</span>' +
+    (m.comment ? '<span class="comment">' + esc(m.comment) + '</span>' : '') +
+    (!isHere(m) && m.onSite ? '<span class="bar" style="display:block"><i style="width:' + Math.min(100, m.onSite / need(m) * 100) + '%"></i></span>' : '') + '</span>' + act + '</div>';
+}
+
+function materialsList() {
+  const q = S.q.trim().toLowerCase();
+  const blocks = requests().map(([date, items], index) => {
+    const shown = items.filter(m => (S.matView === 'wait') !== isHere(m) && (!q || (m.name + ' ' + m.comment).toLowerCase().includes(q)));
+    if (!shown.length) return '';
+    const here = items.filter(isHere).length;
+    const open = q ? true : (date in S.open ? S.open[date] : !index);
+    const rest = items.filter(m => !isHere(m) && !isHold(m) && !isDeferred(m) && left(m) > 0);
+    return '<div class="list pay-card"><button class="req-head row" data-act="toggle" data-v="' + date + '" aria-expanded="' + open + '"><span class="grow"><span class="title"><b>Заявка №' + reqNo(date) + ' от ' + dmy(date) + '</b></span>' +
+      '<span class="meta">принято ' + here + ' из ' + items.length + '</span><span class="bar" style="display:block"><i style="width:' + here / items.length * 100 + '%"></i></span></span>' +
+      '<span class="sub" style="transform:rotate(' + (open ? 90 : 0) + 'deg)">' + icon('chev') + '</span></button>' +
+      (open ? shown.map(m => itemRow(m, items.indexOf(m) + 1)).join('') + '<div class="req-actions"><button class="tinted" data-act="copyReq" data-v="' + date + '">Скопировать</button><button class="tinted" data-act="waReq" data-v="' + date + '">WhatsApp</button>' +
+        (!isSupply() && rest.length > 1 && S.matView === 'wait' ? '<button class="primary" data-act="askAll" data-v="' + date + '">Принять всё</button>' : '') + '</div>' : '') + '</div>';
+  }).join('');
+  return blocks || '<div class="list empty">' + (q ? 'Ничего не нашлось.' : S.matView === 'wait' ? 'Всё привезено. Новую заявку подайте большой кнопкой выше.' : 'Пока ничего не принято.') + '</div>';
+}
+
+function receiveView() {
+  const qtyText = m => m.onSite ? 'привезли ' + fmt(m.onSite) + ' из ' + fmt(need(m)) + ' ' + m.unit : fmt(need(m)) + ' ' + m.unit;
+  const blocks = requests().map(([date, items]) => {
+    const rows = items.map((m, i) => ({ m, n: i + 1 })).filter(x => !isHere(x.m) && !isDeferred(x.m) && !isHold(x.m));
+    if (!rows.length) return '';
+    const all = rows.every(x => S.recv.has(x.m.row));
+    return '<div class="group-title"><span>Заявка от ' + dmy(date) + '</span><button class="plain-link" data-act="pickAll" data-v="' + date + '">' + (all ? 'Снять все' : 'Выбрать все') + '</button></div><div class="list">' +
+      rows.map(({ m, n }) => {
+        const on = S.recv.has(m.row);
+        return '<div class="row item' + (on ? ' picked' : '') + '"><button class="box-btn" data-act="pick" data-row="' + m.row + '" aria-pressed="' + on + '" aria-label="Отметить: ' + esc(m.name) + '"><span class="box"><i>' + (on ? icon('tick') : '') + '</i></span></button>' +
+          '<button class="grow" data-act="receive" data-row="' + m.row + '"><span class="title"><b>' + n + '.</b> ' + esc(m.name) + '</span><span class="meta num">' + esc(qtyText(m)) + '</span>' +
+          (m.comment ? '<span class="comment">' + esc(m.comment) + '</span>' : '') + '</button><span class="sub">' + icon('chev') + '</span></div>';
+      }).join('') + '</div>';
+  }).join('');
+  return head('Принять заявку', 'Отметьте галочками, что привезли', '<button class="round" data-act="recvBack" aria-label="Назад">' + icon('back') + '</button>') +
+    (blocks || '<div class="list empty">Принимать пока нечего.</div>') +
+    (blocks ? '<p class="hint" style="margin-top:12px">Нажмите на пункт, чтобы изменить количество или оставить комментарий.</p>' : '');
+}
+
+function materialsView() {
+  if (!isSupply() && S.mat === 'receive') return receiveView();
+  const all = S.data.materials;
+  const wait = all.filter(m => !isHere(m)).length;
+  const open = all.filter(m => !isHere(m) && !isDeferred(m) && !isHold(m)).length;
+  return head('Материалы', esc(S.data.object.address)) +
+    (isSupply() ? '' : '<button class="big" data-act="recvOpen">' + icon('box') + 'Принять заявку' + (open ? '<span class="cnt">' + open + '</span>' : '') + '</button>' +
+      '<button class="big alt" data-act="submitOpen">' + icon('plus') + 'Подать заявку</button>') +
+    '<div class="group-title"><span>' + (isSupply() ? 'Заявки с объекта' : 'Все заявки') + '</span></div>' +
+    '<div class="segmented">' + seg('matView','wait',S.matView,'Ждём (' + wait + ')') + seg('matView','here',S.matView,'Получено (' + (all.length - wait) + ')') + '</div>' +
+    '<input class="field" id="search" type="search" placeholder="Найти материал" value="' + esc(S.q) + '">' +
+    '<div id="mats">' + materialsList() + '</div>';
+}
+
+function requestText(date) {
+  const items = S.data.materials.filter(m => m.date === date);
+  return 'Заявка от ' + dmy(date) + ' на объект: ' + S.data.object.name + ' (' + S.data.object.address + ')\n' + items.map((m, i) =>
+    (i + 1) + '. ' + m.name + ' - ' + fmt(need(m)) + ' ' + m.unit + (m.comment ? ' ( ' + m.comment + ' )' : '') + (m.link ? ' ' + m.link : '') + (m.photo ? ' (фото в приложении)' : '')).join('\n');
+}
+
+// Разбор заявки из WhatsApp: шапка с датой, нумерованные позиции, примечания в скобках
+const UNITS = [[/^(шт|штук[аи]?)$/,'шт'],[/^лист(а|ов)?$/,'лист'],[/^(м2|м²|кв\.?м)$/,'м²'],[/^(м\.?п|пог\.?м|п\.?м)$/,'м.п.'],[/^(м|метр(а|ов)?)$/,'м'],
+  [/^кг$/,'кг'],[/^(л|литр(а|ов)?)$/,'л'],[/^(уп|упак|упаковк[аи]|упаковок)$/,'упак'],[/^(пач|пачк[аи]|пачек)$/,'пач'],[/^(рул|рулон(а|ов)?)$/,'рул'],
+  [/^(меш|мешок|мешк(а|ов))$/,'меш'],[/^(компл|комплект(а|ов)?|к-т)$/,'компл'],[/^пар[аы]?$/,'пара']];
+const unitOf = raw => (UNITS.find(u => u[0].test(String(raw || '').toLowerCase().replace(/\.$/, ''))) || [])[1];
+const cleanComment = s => s.trim().replace(/^[,.;\-–—\s]+/, '').replace(/^\(\s*/, '').replace(/\s*\)$/, '').replace(/\s+/g, ' ').trim();
+function parseItem(text) {
+  const s = text.replace(/^\s*(?:[-•*–—]\s+|\d+[.)](?!\d)\s*)/, '').trim();
+  let m = s.match(/^(.+?)(?:\s+-|\s*[–—:]|-\s)\s*(\d+(?:[.,]\d+)?)\s*([a-zа-яё][a-zа-яё0-9².\-]*)?(.*)$/i);
+  if (!m || (m[3] && !unitOf(m[3]))) m = s.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*([a-zа-яё][a-zа-яё0-9².\-]*)(\s*(?:\(.*)?)$/i);
+  if (m && (!m[3] || unitOf(m[3]))) return { name: m[1].trim(), qty: Number(m[2].replace(',', '.')), unit: unitOf(m[3]) || 'шт', comment: cleanComment(m[4]) };
+  const p = s.match(/^(.+?)\s*\((.*)\)\s*$/);
+  return { name: (p ? p[1] : s).trim(), qty: 1, unit: 'шт', comment: p ? cleanComment(p[2]) : '', guess: true };
+}
+function parseRequest(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const numbered = /^\d+[.)](?!\d)/;
+  const first = lines.findIndex(l => numbered.test(l));
+  let head = [], body = lines;
+  if (first >= 0) { head = lines.slice(0, first); body = lines.slice(first); }
+  else if (/^заявка/i.test(lines[0] || '')) { head = lines.slice(0, 1); body = lines.slice(1); }
+  const d = head.join(' ').match(/(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})/);
+  const date = d ? (d[3].length === 2 ? '20' + d[3] : d[3]) + '-' + d[2].padStart(2,'0') + '-' + d[1].padStart(2,'0') : today();
+  const rows = [];
+  body.forEach(l => { if (first >= 0 && !numbered.test(l) && rows.length) rows[rows.length - 1] += ' ' + l; else rows.push(l); });
+  return { date, items: rows.map(parseItem).filter(x => x.name) };
+}
+
+/* ---------- нижние шторки ---------- */
+function openSheet(type, data) { S.sheet = Object.assign({ type }, data); renderSheet(); }
+function closeSheet() { S.sheet = null; renderSheet(); }
+function sheetFrame(title, body) {
+  return '<div class="backdrop" data-act="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="sheet-head"><h2>' + esc(title) +
+    '</h2><button class="plain" style="min-height:44px" data-act="close">Закрыть</button></div>' + body + '</div></div>';
+}
+function renderSheet() {
+  const s = S.sheet;
+  document.body.style.overflow = s ? 'hidden' : '';
+  if (!s) { $('layer').innerHTML = ''; return; }
+  let title = '', body = '';
+
+  if (s.type === 'person' && S.tab === 'pay') {
+    const w = find(s.row);
+    if (!w) return closeSheet();
+    title = w.fio;
+    body = payCard(w);
+  } else if (s.type === 'person') {
+    const w = find(s.row);
+    if (!w) return closeSheet();
+    title = w.fio;
+    body = '<p class="sub">' + esc(w.role) + '</p>' + (isAdmin() && w.note ? '<div class="banner" style="margin:10px 0 0">' + esc(w.note) + '</div>' : '');
+    if (S.tab !== 'pay') {
+      if (canEdit(w)) body += '<div class="group-title">Сколько часов отработал</div><div class="stepper"><button data-act="step" data-v="-0.5" aria-label="Меньше">−</button><b>' + fmt(s.hours) + ' ч</b><button data-act="step" data-v="0.5" aria-label="Больше">+</button></div>' +
+        '<div class="chips wrap" style="margin-top:10px">' + [2,4,6,8,10,12].map(n => '<button data-act="hours" data-v="' + n + '" aria-pressed="' + (n === s.hours) + '">' + n + ' ч</button>').join('') + '</div>' +
+        '<p class="sub" style="margin-top:12px">' + fmt(s.hours / HOURS()) + ' смены (смена ' + HOURS() + ' ч)' + (isAdmin() && w.rate ? ' · <b>' + tg(s.hours / HOURS() * w.rate) + '</b>' : '') + '</p>' +
+        '<button class="wide primary" data-act="applyHours">Поставить ' + fmt(s.hours) + ' ч</button>' + (qOf(w) > 0 ? '<button class="wide danger" data-act="dropShift">Убрать из отчёта</button>' : '');
+      else body += '<div class="banner" style="margin-top:12px">' + (blockedReason() || 'Эта смена уже оплачена. Отменить оплату можно в разделе «Оплата», вкладка «История».') + '</div>';
+    }
+    if (isAdmin()) {
+      body += w.hasTab ? '<div class="group-title">Ставка за смену, ₸</div><div style="display:flex;gap:8px"><input class="field" id="rate" inputmode="numeric" value="' + (w.rate || '') + '" style="margin:0"><button class="take" data-act="rate">Сохранить</button></div>'
+        : '<div class="banner" style="margin-top:14px">Этого человека нет в «Табеле», поэтому нет ставки.</div>';
+    }
+  }
+
+  if (s.type === 'people') {
+    title = 'Кто вышел на объект';
+    const q = s.q.trim().toLowerCase();
+    const match = w => !q || (w.fio + ' ' + w.role).toLowerCase().includes(q);
+    const free = onSite().filter(w => canEdit(w) && !qOf(w) && match(w));
+    const done = onSite().filter(w => qOf(w) > 0).length;
+    const common = S.data.common.filter(match);
+    const grp = (key, label, n, rows) => {
+      const open = !!q || s.open[key];
+      return '<div class="list" style="margin-bottom:10px"><button class="row grp" data-act="grp" data-v="' + esc(key) + '" aria-expanded="' + open + '"><span class="grow title">' + esc(label) + '</span>' +
+        (rows.picked ? '<span class="cnt">' + rows.picked + '</span>' : '<span class="sub">' + n + '</span>') + '<span class="chev sub">' + icon('chev') + '</span></button>' + (open ? rows.html : '') + '</div>';
+    };
+    const sections = groupsOf(free).map(g => {
+      const picked = g.items.filter(w => s.pick.has(w.calRow)).length;
+      return grp(g.key, g.label, g.items.length, { picked, html: g.items.map(w => '<button class="row" data-act="roster" data-row="' + w.calRow + '" aria-pressed="' + s.pick.has(w.calRow) + '"><span class="box"><i>' + (s.pick.has(w.calRow) ? icon('tick') : '') + '</i></span><span class="grow"><span class="title">' + esc(w.fio) + '</span>' + (w.elsewhere.length ? '<span class="meta">ещё: ' + esc(otherText(w)) + '</span>' : '') + '</span></button>').join('') });
+    }).join('');
+    body = (blockedReason() ? '<div class="banner">' + blockedReason() + '</div>' : '') +
+      '<p class="hint" style="margin:0 0 10px">Откройте группу и поставьте галочки.' + (done ? ' Уже в отчёте: ' + done + '.' : '') + '</p>' +
+      (S.data.workers.length > 10 ? '<input class="field" id="rosterSearch" type="search" placeholder="Найти по имени" value="' + esc(s.q) + '">' : '') +
+      (sections || '<div class="list empty">' + (q ? 'Никого не нашлось.' : 'Все уже отмечены.') + '</div>') +
+      (common.length ? grp('__common', 'Из общего списка', common.length, { picked: 0, html: common.map(p => '<button class="row" data-act="fromCommon" data-v="' + esc(p.fio) + '"><span class="grow"><span class="title">' + esc(p.fio) + '</span><span class="meta">' + esc(p.role) + '</span></span><span class="sub">' + icon('plus') + '</span></button>').join('') }) : '') +
+      '<button class="wide tinted" data-act="newPerson">Новый человек</button>' +
+      '<div class="stick">' + (s.pick.size ? '<button class="wide primary" data-act="addPicked">Готово · ' + s.pick.size + '</button>' : '<button class="wide plain" data-act="close">Закрыть</button>') + '</div>';
+  }
+
+  if (s.type === 'submit') {
+    title = 'Новая заявка';
+    const tomorrow = addDays(today(), 1);
+    body = s.items.map((it, i) => '<div class="list item-card"><div class="row" style="min-height:48px"><span class="grow"><b>' + (i + 1) + '.</b> ' + (it.name ? esc(it.name) : 'Пункт') + '</span>' +
+      (s.items.length > 1 ? '<button class="take" data-act="subDel" data-i="' + i + '">Убрать</button>' : '') + '</div><div class="fld">' +
+      '<input class="field" data-si="' + i + '" data-sf="name" placeholder="Что нужно" value="' + esc(it.name) + '" autocomplete="off">' +
+      '<div class="qrow"><input class="field num" data-si="' + i + '" data-sf="qty" inputmode="decimal" placeholder="Сколько" value="' + esc(it.qty) + '"><select class="field" data-si="' + i + '" data-sf="unit">' +
+      UNIT_LIST.map(u => '<option' + (u === it.unit ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></div>' +
+      '<input class="field" data-si="' + i + '" data-sf="comment" placeholder="Комментарий (необязательно)" value="' + esc(it.comment) + '" autocomplete="off">' +
+      '<input class="field" data-si="' + i + '" data-sf="link" type="url" placeholder="Ссылка на товар (необязательно)" value="' + esc(it.link) + '" autocomplete="off">' +
+      (it.photo ? '<div class="thumb"><img src="' + it.photo + '" alt="Фото"><button class="take" data-act="subPhotoDel" data-i="' + i + '">Убрать фото</button></div>'
+        : '<label class="pick-photo">Добавить фото<input type="file" accept="image/*" data-photo="' + i + '" hidden></label>') + '</div></div>').join('') +
+      '<button class="wide tinted" data-act="subAdd">+ Ещё пункт</button>' +
+      '<div class="group-title">Когда отправить снабжению</div><div class="segmented"><button data-act="subWhen" data-v="now" aria-pressed="' + (s.when === 'now') + '">Сразу</button><button data-act="subWhen" data-v="later" aria-pressed="' + (s.when === 'later') + '">В другой день</button></div>' +
+      (s.when === 'later' ? '<input class="field" type="date" id="sendOn" min="' + tomorrow + '" value="' + esc(s.sendOn) + '"><p class="hint" style="margin:0 0 4px">В этот день заявка уйдёт снабжению сама.</p>' : '') +
+      '<button class="wide primary" data-act="subDo">' + (s.when === 'later' ? 'Отложить заявку' : 'Подать заявку') + '</button>' +
+      '<button class="wide plain" data-act="addOpen">Вставить текст из WhatsApp</button>';
+  }
+
+  if (s.type === 'photo') {
+    title = 'Фото';
+    body = s.src ? '<img class="pic" src="' + s.src + '" alt="Фото к заявке">' : '<p class="empty">' + (s.fail ? 'Не удалось открыть фото' : 'Загружаю…') + '</p>';
+  }
+
+  if (s.type === 'objects') {
+    title = 'Отчёты за ' + (S.date === today() ? 'сегодня' : short(S.date));
+    body = '<div class="list">' + S.data.objects.map(o => '<button class="row" data-act="object" data-v="' + esc(o.id) + '" aria-pressed="' + (o.id === S.obj) + '"><span class="grow"><span class="title">' + esc(o.name) + '</span><span class="meta">' + (o.id === S.obj ? 'сейчас открыт' : 'нажмите, чтобы открыть') + '</span></span>' + (reportState(o.id) === 'done' ? '<span class="tag ok">✓ внесён</span>' : reportState(o.id) === 'draft' ? '<span class="tag warn">не отправлен</span>' : '<span class="tag warn">не внесён</span>') + '</button>').join('') + '</div>' +
+      (isAdmin() ? '<button class="wide tinted" style="margin-top:12px" data-act="objNew">+ Новый объект</button><p class="hint" style="margin-top:10px">Таблица нового объекта создаётся сама.</p>' : '<p class="hint" style="margin-top:10px">Здесь только ваши объекты.</p>');
+  }
+
+  if (s.type === 'manage') {
+    title = 'Общий список людей';
+    body = '<button class="wide tinted" style="margin:0 0 12px" data-act="newPerson">Новый человек</button><div class="list">' + S.data.people.map(p => {
+      const w = S.data.workers.find(x => x.fio.toLowerCase() === p.fio.toLowerCase());
+      const state = p.removed ? 'удалён' : w && !w.hidden ? 'на этом объекте' : 'не на этом объекте';
+      return '<button class="row" data-act="manageOne" data-v="' + esc(p.fio) + '"><span class="grow"><span class="title">' + esc(p.fio) + '</span><span class="meta">' + esc(p.role) + ' · ' + state + '</span></span><span class="sub">' + icon('chev') + '</span></button>';
+    }).join('') + '</div>';
+  }
+
+  if (s.type === 'manageOne') {
+    const p = S.data.people.find(x => x.fio === s.fio);
+    const w = S.data.workers.find(x => x.fio.toLowerCase() === s.fio.toLowerCase());
+    const here = w && !w.hidden && !p.removed;
+    title = p.fio;
+    body = '<p class="sub">' + esc(p.role) + '</p>' +
+      (w && w.unpaid.length ? '<div class="banner" style="margin-top:10px">Не оплачено дней на этом объекте: ' + w.unpaid.length + '. Долг останется в разделе «Оплата».</div>' : '') +
+      (here ? '<button class="wide tinted" data-act="remove" data-v="object">Убрать с этого объекта</button>'
+        : '<button class="wide primary" data-act="fromCommon" data-v="' + esc(p.fio) + '">' + (p.removed ? 'Вернуть в список и на объект' : 'Добавить на этот объект') + '</button>') +
+      (p.removed ? '' : '<button class="wide danger" data-act="remove" data-v="all">' + (s.sure ? 'Нажмите ещё раз, чтобы удалить' : 'Удалить из общего списка') + '</button>') +
+      '<p class="hint" style="margin-top:10px">Отработанные смены и оплаты в таблицах сохраняются.</p>';
+  }
+
+  if (s.type === 'newObj') {
+    title = 'Новый объект';
+    body = '<div class="group-title">Название</div><input class="field" id="oName" autocomplete="off" maxlength="60" placeholder="Например: Склад Бостандык" value="' + esc(s.name) + '">' +
+      '<div class="group-title">Адрес (необязательно)</div><input class="field" id="oAddr" autocomplete="off" maxlength="120" value="' + esc(s.addr) + '">' +
+      '<p class="hint" style="margin:10px 0">Приложение само создаст таблицу объекта в вашем Google Диске: календарь, табель, материалы и историю оплат. Людей добавите потом.</p>' +
+      '<button class="wide primary" data-act="objCreate"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Создаю таблицу… до минуты' : 'Создать объект') + '</button>';
+  }
+
+  if (s.type === 'new') {
+    title = s.known ? 'Добавить на объект' : 'Новый человек';
+    const roles = [...new Set(S.data.workers.map(w => w.role).filter(Boolean))];
+    body = '<div class="group-title">Имя или ФИО</div><input class="field" id="nFio" autocomplete="off" value="' + esc(s.fio) + '">' +
+      '<div class="group-title">Должность</div><input class="field" id="nRole" autocomplete="off" value="' + esc(s.role) + '">' +
+      '<div class="chips wrap">' + roles.map(r => '<button data-act="role" data-v="' + esc(r) + '" aria-pressed="' + (r === s.role) + '">' + esc(r) + '</button>').join('') + '</div>' +
+      (isAdmin() ? '<div class="group-title">Ставка за смену на объекте «' + esc(S.data.object.name) + '», ₸</div><input class="field" id="nRate" inputmode="numeric" value="' + esc(s.rate) + '">' : '') +
+      '<button class="wide primary" data-act="createPerson"' + (S.busy ? ' disabled' : '') + '>Добавить на объект</button>';
+  }
+
+  if (s.type === 'confirm') {
+    title = 'Подтвердите оплату';
+    body = '<p class="sub">Дни получат «есть», оплата запишется в историю. Деньги приложение не переводит.</p>' +
+      s.workers.map(w => { const c = calc(w); const line = (a, b) => '<div class="row"><span class="grow">' + a + '</span><span class="money">' + b + '</span></div>';
+        return '<div class="group-title">' + esc(w.fio) + '</div><div class="list">' + line('<span class="num">' + c.days.map(d => short(d.date)).join(', ') + '</span>', tg(c.base)) +
+          (c.advance ? line('Удержать аванс', '− ' + tg(c.advance)) : '') + (c.overtime ? line('Переработка', '+ ' + tg(c.overtime)) : '') + (c.delta ? line((c.delta < 0 ? 'Удержание: ' : 'Доплата: ') + esc(c.reason), (c.delta < 0 ? '− ' : '+ ') + tg(Math.abs(c.delta))) : '') + '</div>'; }).join('') +
+      '<button class="wide primary" data-act="doPay">Оплачено: ' + tg(sumOf(s.workers)) + '</button>';
+  }
+
+  if (s.type === 'payment') {
+    const p = S.data.history.find(x => x.id === s.id);
+    title = p.fio;
+    const line = (a, b) => '<div class="row"><span class="grow">' + a + '</span><span class="money">' + b + '</span></div>';
+    body = '<p class="sub">Отмечено ' + long(p.date) + (p.by ? ', ' + esc(p.by) : '') + (p.cancelled ? '. Потом отменено.' : '') + '</p>' +
+      '<div class="group-title">За какие дни</div><div class="list">' + p.days.map(d => line(long(d.date), Math.abs(d.q - 1) < .001 ? 'смена' : hoursText(d.q))).join('') + '</div>' +
+      '<div class="group-title">Сумма</div><div class="list">' + line('Ставка ' + tg(p.rate), tg(p.base)) + (p.advance ? line('Аванс', '− ' + tg(p.advance)) : '') +
+      (p.overtime ? line('Переработка', '+ ' + tg(p.overtime)) : '') + (p.adjust ? line((p.adjust < 0 ? 'Удержание: ' : 'Доплата: ') + esc(p.reason), (p.adjust < 0 ? '− ' : '+ ') + tg(Math.abs(p.adjust))) : '') + line('<b>Выплачено</b>', tg(p.amount)) + '</div>' +
+      (p.receiver ? '<p class="sub" style="margin-top:10px">Получатель: ' + esc(p.receiver) + '</p>' : '') +
+      (S.data.workers.some(x => x.fio === p.fio) ? '<button class="wide tinted" data-act="fromHistory">Реквизиты и все смены</button>' : '') +
+      (p.cancelled ? '' : '<button class="wide danger" data-act="cancelPayment">' + (s.sure ? 'Нажмите ещё раз: вернуть дни в долг' : 'Отменить эту оплату') + '</button>');
+  }
+
+  if (s.type === 'text') {
+    title = s.title;
+    body = '<pre>' + esc(s.text) + '</pre><button class="wide primary" data-act="copyText">Скопировать для WhatsApp</button>';
+  }
+
+  if (s.type === 'receive') {
+    const m = S.data.materials.find(x => x.row === s.row);
+    title = 'Принять материал';
+    body = '<p><b>' + esc(m.name) + '</b></p><p class="sub">Заказано ' + fmt(need(m)) + ' ' + esc(m.unit) + ', на объекте ' + fmt(m.onSite) + '</p>' +
+      (m.comment ? '<div class="banner" style="margin-top:10px">' + esc(m.comment) + '</div>' : '') +
+      '<div class="group-title">Сколько привезли сейчас, ' + esc(m.unit) + '</div><input class="field num" id="got" inputmode="decimal" value="' + (left(m) || '') + '" style="font-size:28px">' +
+      '<input class="field" id="gotNote" placeholder="Комментарий, например «коробка помята»" autocomplete="off">' +
+      '<button class="wide primary" data-act="doReceive">Принять на объект</button>';
+  }
+
+  if (s.type === 'all') {
+    title = 'Принять всю заявку';
+    body = '<p class="sub">Проверьте, что всё привезли полностью. Позиции «до востребования» сюда не входят.</p><div class="list" style="margin-top:12px">' +
+      s.items.map(m => '<div class="row"><span class="grow">' + esc(m.name) + '</span><span class="money">' + fmt(left(m)) + ' ' + esc(m.unit) + '</span></div>').join('') +
+      '</div><button class="wide primary" data-act="receiveAll">Всё привезли</button>';
+  }
+
+  if (s.type === 'add') {
+    title = 'Новая заявка';
+    if (!s.items) {
+      body = '<p class="sub">Объект: ' + esc(S.data.object.name) + ', ' + esc(S.data.object.address) + '</p><textarea class="field" id="wa" style="margin-top:10px;min-height:230px" placeholder="Вставьте заявку из WhatsApp целиком&#10;&#10;Заявка от 02.12.26 на объект: …&#10;1. Каски белые - 3 шт ( новые )&#10;2. Бахилы - 200шт">' + esc(s.text) + '</textarea>' +
+        '<button class="wide primary" data-act="addCheck">Разобрать список</button>';
+    } else {
+      body = '<div class="group-title">Дата заявки</div><input class="field" type="date" id="reqDate" value="' + s.date + '">' +
+        '<div class="group-title">' + s.items.length + ' ' + plural(s.items.length, 'позиция', 'позиции', 'позиций') + ', проверьте количество</div><div class="list">' + s.items.map((it, i) =>
+        '<div class="row"><span class="grow"><span class="title">' + esc(it.name) + '</span><span class="meta">' + esc(it.unit) + (it.guess ? ' · количество не распознано' : '') + '</span>' +
+        (it.comment ? '<span class="comment">' + esc(it.comment) + '</span>' : '') + '</span>' +
+        '<input class="field qty num" data-i="' + i + '" inputmode="decimal" value="' + it.qty + '" aria-label="Количество: ' + esc(it.name) + '"></div>').join('') +
+        '</div><button class="wide primary" data-act="doAdd">Записать заявку в таблицу</button><button class="wide plain" data-act="addBack">Изменить текст</button>';
+    }
+  }
+
+  if (s.type === 'accounts') {
+    title = 'Доступ сотрудников';
+    const names = a => a.role === 'admin' ? 'руководитель' : !a.hasPin ? 'ждёт ПИН-код' : (a.role === 'supply' ? 'снабжение · ' : '') + (a.objects.length ? S.data.objects.filter(o => a.objects.includes(o.id)).map(o => o.name).join(', ') : 'нет объектов');
+    body = '<div class="list">' + S.data.accounts.map(a => {
+      const inner = '<span class="grow"><span class="title">' + esc(a.name) + '</span><span class="meta">' + phoneText(a.phone) + ' · ' + esc(names(a)) + '</span></span>';
+      return a.role === 'admin' ? '<div class="row">' + inner + '</div>' : '<button class="row" data-act="account" data-v="' + a.phone + '">' + inner + '<span class="sub">' + icon('chev') + '</span></button>';
+    }).join('') + '</div><p class="hint" style="margin-top:10px">Руководитель назначается только в таблице «FDG Объекты».</p>';
+  }
+
+  if (s.type === 'account') {
+    const a = S.data.accounts.find(x => x.phone === s.phone);
+    title = a.name;
+    body = '<p class="sub">' + phoneText(a.phone) + '</p><div class="group-title">Роль</div><div class="segmented"><button data-act="accRole" data-v="foreman" aria-pressed="' + (s.role === 'foreman') + '">Прораб</button><button data-act="accRole" data-v="supply" aria-pressed="' + (s.role === 'supply') + '">Снабжение</button></div>' +
+      '<div class="group-title">Какие объекты видит</div><div class="list">' +
+      S.data.objects.map(o => '<button class="row" data-act="grant" data-v="' + esc(o.id) + '" aria-pressed="' + s.pick.has(o.id) + '"><span class="box"><i>' + (s.pick.has(o.id) ? icon('tick') : '') + '</i></span><span class="grow">' + esc(o.name) + '</span></button>').join('') +
+      '</div><div class="group-title">' + (a.hasPin ? 'Новый ПИН-код' : 'ПИН-код для входа') + '</div>' +
+      '<input class="field num" id="aPin" inputmode="numeric" maxlength="4" autocomplete="off" value="' + esc(s.code) + '" placeholder="' + (a.hasPin ? 'пусто — оставить прежний' : '4 цифры') + '">' +
+      '<button class="wide primary" data-act="saveAccess">' + (a.hasPin ? 'Сохранить' : 'Назначить ПИН и открыть доступ') + '</button>' +
+      '<button class="wide danger" data-act="deleteAccount">' + (s.sure ? 'Нажмите ещё раз, чтобы удалить' : 'Удалить аккаунт') + '</button>' +
+      '<p class="hint" style="margin-top:10px">Прораб видит смены и материалы, без денег. Перед открытием доступа проверьте, что номер действительно его.</p>';
+  }
+
+  if (s.type === 'sendPin') {
+    title = 'Отправьте ПИН-код';
+    body = '<p class="sub">' + esc(s.name) + ', ' + phoneText(s.phone) + '</p><pre>' + esc(pinMessage(s)) + '</pre>' +
+      '<button class="wide primary" data-act="copyPin">Скопировать сообщение</button>' +
+      '<a class="wide tinted" href="https://wa.me/' + s.phone + '" target="_blank" rel="noopener">Открыть чат в WhatsApp</a>' +
+      '<p class="hint" style="margin-top:10px">Вставьте сообщение в чат и отправьте. Потом ПИН-код посмотреть нельзя, можно только назначить новый.</p>';
+  }
+
+  if (s.type === 'me') {
+    title = S.user.name;
+    body = '<p class="sub">' + (isAdmin() ? 'Руководитель: смены, оплата и материалы' : 'Прораб: смены и материалы, без денег') + '</p>' +
+      (isAdmin() ? '<button class="wide primary" data-act="accounts">Доступ сотрудников</button><button class="wide tinted" data-act="manage">Общий список людей</button>' : '') +
+      '<button class="wide tinted" data-act="reload">Обновить из таблицы</button><button class="wide danger" data-act="logout">Выйти из аккаунта</button>' +
+      (isAdmin() && S.data && S.data.journal.length ? '<div class="group-title">Кто что делал</div><div class="list">' + S.data.journal.map(e =>
+        '<div class="row"><span class="grow"><span class="title">' + esc(e.by) + ': ' + esc(e.action.toLowerCase()) + '</span><span class="meta">' +
+        esc(e.target) + (e.date ? ' · за ' + short(e.date) : '') + (e.action === 'Смена' ? ' · ' + (Number(e.to) ? hoursText(Number(e.to)) : 'снято') : '') +
+        '</span></span><span class="sub num">' + short(e.at.slice(0,10)) + ' ' + e.at.slice(11) + '</span></div>').join('') + '</div>' : '');
+  }
+
+  const old = document.querySelector('.sheet');
+  const scroll = old ? old.scrollTop : 0;
+  $('layer').innerHTML = sheetFrame(title, body);
+  if (old) { const el = document.querySelector('.sheet'); el.style.animation = 'none'; el.scrollTop = scroll; }
+}
+
+async function copy(text, message) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const t = document.createElement('textarea');
+    t.value = text; document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy'); t.remove();
+    if (!ok) return toast('Не удалось скопировать. Выделите текст вручную.');
+  }
+  toast(message);
+}
+
+let toastTimer, toastRun;
+function toast(msg, action) {
+  if (!msg) return;
+  clearTimeout(toastTimer);
+  toastRun = action && action.run;
+  $('toast').innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button data-act="toastRun">' + action.label + '</button>' : '');
+  $('toast').classList.remove('hidden');
+  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), action ? 6000 : 3200);
+}
+
+/* ---------- общий рендер ---------- */
+function seg(name, value, current, label) {
+  return '<button data-act="set" data-k="' + name + '" data-v="' + value + '" aria-pressed="' + (value === current) + '">' + esc(label) + '</button>';
+}
+const reportCount = id => (S.data.reports && S.data.reports[id]) || 0;
+const objDraft = id => Object.keys((store.get('iqos_drafts_' + S.user.name + '_' + id, {}))[S.date] || {}).length;
+// состояние отчёта за выбранный день: done — внесён, draft — есть неотправленные отметки, none — пусто
+function reportState(id) {
+  const draftN = id === S.obj ? draftCount() : objDraft(id);
+  return draftN ? 'draft' : reportCount(id) ? 'done' : 'none';
+}
+const waitingAccounts = () => S.data.accounts.filter(a => a.role !== 'admin' && (!a.hasPin || !a.objects.length));
+const randomPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+const pinMessage = s => s.name + ', ваш ПИН-код для входа в «FDG Объекты»: ' + s.code + '\nВход по номеру ' + phoneText(s.phone) + (IS_GAS && S.data.appUrl ? '\n' + S.data.appUrl : '');
+function head(title, sub, extra) {
+  const n = waitingAccounts().length;
+  const sup = isSupply();
+  const st = sup ? 'none' : reportState(S.obj), todo = sup ? 0 : S.data.objects.filter(o => o.id !== S.obj && reportState(o.id) !== 'done').length;
+  return (n ? '<button class="wide tinted" style="margin:0 0 10px" data-act="accounts">Ждут доступа: ' + people(n) + '</button>' : '') + '<button class="obj" data-act="objects">' + (sup ? '' : '<i class="st ' + (st === 'done' ? 'ok' : '') + '"></i>') + '<span class="obj-t"><b>' + esc(S.data.object.name) + '</b>' + (S.data.object.address ? '<small>' + esc(S.data.object.address) + '</small>' : '') + '</span>' + (todo ? '<span class="more" aria-label="Не внесён отчёт на других объектах">' + todo + '</span>' : '') + icon('chev') + '</button>' +
+    '<header class="top"><div><h1>' + title + '</h1><p class="sub">' + sub + '</p></div><div class="tools">' + (extra || '') +
+    '<button class="round" data-act="me" aria-label="Профиль">' + icon('user') + '</button></div></header>';
+}
+/* ---------- Таблица (компьютер, руководитель) ---------- */
+const MON = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const CYCLE = [0, 1, 0.5, 1.5, 2];
+function gridMonth() { return S.gm || (S.gm = (S.data.date || today()).slice(0, 7)); }
+function gridDays() {
+  const m = gridMonth(), y = +m.slice(0, 4), mo = +m.slice(5, 7), n = new Date(y, mo, 0).getDate();
+  return Array.from({ length: n }, (_, i) => m + '-' + String(i + 1).padStart(2, '0'));
+}
+function shiftOf(w, d) { const x = (w.shifts || []).find(z => z.date === d); return x || (w.day && S.data.date === d && w.day.q > 0 ? { date: d, q: w.day.q, paid: !!w.day.paid } : null); }
+function gridRoles() { return [...new Set(S.data.workers.filter(w => !w.hidden && w.hasTab).map(w => w.role).filter(Boolean))]; }
+function gridStats(w, days) {
+  let q = 0, due = 0, paid = 0;
+  days.forEach(d => { const x = shiftOf(w, d); if (!x) return; q += x.q; if (x.paid) paid += x.q * (w.rate || 0); else due += x.q * (w.rate || 0); });
+  return { q, due, paid, sum: q * (w.rate || 0) };
+}
+function gridWorkers(days) {
+  const q = (S.gq || '').trim().toLowerCase();
+  return S.data.workers.filter(w => !w.hidden && w.hasTab && (!q || w.fio.toLowerCase().includes(q)) && (!S.gRole || w.role === S.gRole) && (!S.gUnpaid || gridStats(w, days).due > 0));
+}
+const gSel = (r, d) => S.gsel && S.gsel.some(c => c.row === r && c.date === d);
+function gridBar() {
+  const y = +gridMonth().slice(0, 4), mo = +gridMonth().slice(5, 7), v = S.gv;
+  const seg = [['shifts', 'Смены'], ['month', 'Итоги месяца'], ['objects', 'Все объекты'], ['mats', 'Материалы']];
+  return '<div class="grid-bar"><div class="seg">' + seg.map(x => '<button data-act="gview" data-v="' + x[0] + '" aria-pressed="' + (v === x[0]) + '">' + x[1] + '</button>').join('') + '</div><span class="grow"></span>' +
+    (v !== 'mats' ? '<button class="tinted" data-act="gmonth" data-v="-1">←</button><b style="min-width:130px;text-align:center">' + MON[mo - 1] + ' ' + y + '</b><button class="tinted" data-act="gmonth" data-v="1">→</button><button class="tinted" data-act="gmonth" data-v="0">Сегодня</button>' : '') +
+    '<button class="tinted" data-act="gcsv">CSV</button><button class="tinted" data-act="gprint">Печать</button></div>';
+}
+function gridFilters(withMat) {
+  const chips = withMat
+    ? ['Все', 'Ждём', 'Частично', 'На объекте', 'До востребования', 'Отложена'].map(x => '<button class="chip" data-act="gmatf" data-v="' + x + '" aria-pressed="' + ((S.gmf || 'Все') === x) + '">' + x + '</button>').join('')
+    : '<button class="chip" data-act="grole" data-v="" aria-pressed="' + !S.gRole + '">Все должности</button>' + gridRoles().map(r => '<button class="chip" data-act="grole" data-v="' + esc(r) + '" aria-pressed="' + (S.gRole === r) + '">' + esc(r) + '</button>').join('') +
+      '<button class="chip" data-act="gunpaid" aria-pressed="' + !!S.gUnpaid + '">Только неоплаченные</button>';
+  return '<div class="gfilters"><input id="gQ" placeholder="' + (withMat ? 'Поиск материала' : 'Поиск по имени') + '" value="' + esc(S.gq || '') + '" autocomplete="off">' + chips + '</div>';
+}
+function gridView() {
+  const v = S.gv || 'shifts';
+  S.gv = v;
+  const head = '<div class="printhead">FDG · ' + esc(S.data.object.name) + ' · ' + { shifts: 'Табель', month: 'Итоги месяца', objects: 'Все объекты', mats: 'Материалы' }[v] + ' · ' + MON[+gridMonth().slice(5, 7) - 1] + ' ' + gridMonth().slice(0, 4) + '</div>';
+  return gridBar() + head + (v === 'shifts' ? gridFilters(false) : v === 'mats' ? gridFilters(true) : '') + '<div id="gbody">' + gridBody() + '</div>';
+}
+function gridBody() {
+  const v = S.gv;
+  return v === 'month' ? gridMonthView() : v === 'objects' ? gridObjectsView() : v === 'mats' ? gridMatsView() : gridShifts();
+}
+function gridShifts() {
+  const days = gridDays(), t = today();
+  const ws = gridWorkers(days);
+  const dayTot = days.map(() => 0);
+  let totQ = 0, totSum = 0, totDue = 0;
+  const rows = ws.map(w => {
+    const st = gridStats(w, days);
+    const cells = days.map((d, i) => {
+      const x = shiftOf(w, d), we = [0, 6].includes(new Date(d + 'T12:00').getDay());
+      if (x) dayTot[i] += x.q;
+      const cls = 'c' + (gSel(w.calRow, d) ? ' sel' : x ? (x.paid ? ' paid' : ' on') : we ? ' we' : '') + (d === t ? ' today' : '');
+      return '<td class="' + cls + '" data-act="gcell" data-row="' + w.calRow + '" data-d="' + d + '">' + (x ? fmt(x.q) : '') + '</td>';
+    }).join('');
+    totQ += st.q; totSum += st.sum; totDue += st.due;
+    return '<tr><td class="nm" title="' + esc(w.fio) + '">' + esc(w.fio) + '<small style="display:block;font-weight:400;color:var(--ink2);line-height:1">' + esc(w.role || '') + '</small></td>' + cells +
+      '<td class="sum">' + fmt(st.q) + '</td><td class="sum">' + fmt(w.rate || 0) + '</td><td class="sum">' + fmt(st.sum) + '</td><td class="sum" style="color:' + (st.due ? 'var(--owe)' : 'var(--ok)') + '">' + fmt(st.due) + '</td></tr>';
+  }).join('');
+  const head = days.map(d => { const we = [0, 6].includes(new Date(d + 'T12:00').getDay()); return '<th class="' + (we ? 'we ' : '') + (d === t ? 'today' : '') + '">' + (+d.slice(8)) + '<small style="display:block;font-weight:400">' + ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(d + 'T12:00').getDay()] + '</small></th>'; }).join('');
+  return '<div class="grid-wrap"><table class="grid"><thead><tr><th class="nm">Сотрудник · ' + esc(S.data.object.name) + '</th>' + head +
+    '<th class="sum">Смен</th><th class="sum">Ставка</th><th class="sum">Начислено</th><th class="sum">К выплате</th></tr></thead><tbody>' + (rows || '<tr><td class="nm">Никого не найдено</td></tr>') +
+    '</tbody><tfoot><tr><td class="nm">Итого</td>' + dayTot.map(v => '<td>' + (v ? fmt(v) : '') + '</td>').join('') +
+    '<td class="sum">' + fmt(totQ) + '</td><td class="sum"></td><td class="sum">' + fmt(totSum) + '</td><td class="sum">' + fmt(totDue) + '</td></tr></tfoot></table></div>' +
+    '<div class="grid-legend"><span><i style="background:var(--accent-soft)"></i>не оплачено</span><span><i style="background:var(--ok-soft)"></i>оплачено (не меняется)</span><span>Клик: 1 → 0,5 → 1,5 → 2 → пусто. Протяните мышью по ячейкам, чтобы отметить сразу несколько.</span></div>';
+}
+function gridMonthView() {
+  const days = gridDays(), ws = S.data.workers.filter(w => !w.hidden && w.hasTab);
+  let q = 0, sum = 0, due = 0, paid = 0, ppl = 0;
+  const per = ws.map(w => { const st = gridStats(w, days); q += st.q; sum += st.sum; due += st.due; paid += st.paid; if (st.q) ppl++; return { w, st }; });
+  const byDay = days.map(d => ws.reduce((a, w) => a + (shiftOf(w, d) ? shiftOf(w, d).q : 0), 0));
+  const mx = Math.max(1, ...byDay);
+  const roles = {}; per.forEach(({ w, st }) => { const r = w.role || '—'; (roles[r] = roles[r] || { n: 0, q: 0, sum: 0 }); roles[r].n++; roles[r].q += st.q; roles[r].sum += st.sum; });
+  return '<div class="kpis"><div><b>' + ppl + '</b><span>вышли на работу</span></div><div><b>' + fmt(q) + '</b><span>смен за месяц</span></div><div><b>' + fmt(sum) + ' ₸</b><span>начислено</span></div><div><b style="color:var(--owe)">' + fmt(due) + ' ₸</b><span>к выплате (оплачено ' + fmt(paid) + ' ₸)</span></div></div>' +
+    '<div class="bars" title="Выходов по дням">' + byDay.map((v, i) => '<i class="' + (v ? '' : 'z') + '" style="height:' + Math.max(3, v / mx * 100) + '%" title="' + (i + 1) + ': ' + fmt(v) + '"></i>').join('') + '</div>' +
+    '<div class="bars-cap"><span>1</span><span>' + days.length + '</span></div>' +
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="l">Сотрудник</th><th class="l">Должность</th><th>Смен</th><th>Ставка</th><th>Начислено</th><th>Оплачено</th><th>К выплате</th></tr></thead><tbody>' +
+    per.map(({ w, st }) => '<tr><td class="l"><b>' + esc(w.fio) + '</b></td><td class="l">' + esc(w.role || '') + '</td><td>' + fmt(st.q) + '</td><td>' + fmt(w.rate || 0) + '</td><td>' + fmt(st.sum) + '</td><td>' + fmt(st.paid) + '</td><td style="color:' + (st.due ? 'var(--owe)' : 'var(--ok)') + ';font-weight:600">' + fmt(st.due) + '</td></tr>').join('') +
+    '</tbody><tfoot><tr><td class="l">Итого</td><td></td><td>' + fmt(q) + '</td><td></td><td>' + fmt(sum) + '</td><td>' + fmt(paid) + '</td><td>' + fmt(due) + '</td></tr></tfoot></table></div>' +
+    '<div class="group-title noprint" style="margin-top:18px">По должностям</div><div class="tbl-wrap noprint" style="max-height:none"><table class="tbl"><thead><tr><th class="l">Должность</th><th>Человек</th><th>Смен</th><th>Начислено</th></tr></thead><tbody>' +
+    Object.entries(roles).map(([r, x]) => '<tr><td class="l">' + esc(r) + '</td><td>' + x.n + '</td><td>' + fmt(x.q) + '</td><td>' + fmt(x.sum) + '</td></tr>').join('') + '</tbody></table></div>';
+}
+function gridObjectsView() {
+  const d = S.msum && S.msum.month === gridMonth() ? S.msum : null;
+  if (!d) { loadMonthSum(); return '<div class="empty">Считаю по всем объектам…</div>'; }
+  if (d.error) return '<div class="empty">' + esc(d.error) + '</div>';
+  const t = d.objects.reduce((a, o) => ({ people: a.people + o.people, shifts: a.shifts + o.shifts, accrued: a.accrued + o.accrued, due: a.due + o.due, waiting: a.waiting + o.waiting }), { people: 0, shifts: 0, accrued: 0, due: 0, waiting: 0 });
+  return '<div class="kpis"><div><b>' + d.objects.length + '</b><span>объектов</span></div><div><b>' + t.people + '</b><span>человек на объектах</span></div><div><b>' + fmt(t.accrued) + ' ₸</b><span>начислено</span></div><div><b style="color:var(--owe)">' + fmt(t.due) + ' ₸</b><span>к выплате</span></div></div>' +
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="l">Объект</th><th>Людей</th><th>Смен</th><th>Начислено</th><th>К выплате</th><th>Ждём материалов</th><th>Отчёт сегодня</th></tr></thead><tbody>' +
+    d.objects.map(o => '<tr data-act="object" data-v="' + esc(o.id) + '"><td class="l"><b>' + esc(o.name) + '</b><div style="font-size:12px;color:var(--ink2)">' + esc(o.address || '') + '</div></td><td>' + o.people + '</td><td>' + fmt(o.shifts) + '</td><td>' + fmt(o.accrued) + '</td><td style="color:var(--owe);font-weight:600">' + fmt(o.due) + '</td><td>' + o.waiting + (o.deferred ? ' <small>(+' + o.deferred + ' отложено)</small>' : '') + '</td><td>' + (o.reported ? '<span class="tag ok">внесён</span>' : '<span class="tag warn">нет</span>') + '</td></tr>').join('') +
+    '</tbody><tfoot><tr><td class="l">Итого</td><td>' + t.people + '</td><td>' + fmt(t.shifts) + '</td><td>' + fmt(t.accrued) + '</td><td>' + fmt(t.due) + '</td><td>' + t.waiting + '</td><td></td></tr></tfoot></table></div>' +
+    '<div class="grid-legend"><span>Нажмите на строку, чтобы открыть объект.</span></div>';
+}
+async function loadMonthSum() {
+  if (S.msumBusy) return; S.msumBusy = true;
+  const month = gridMonth();
+  const res = await apiQuiet('monthSummary', S.pin, month);
+  S.msumBusy = false;
+  S.msum = res.ok ? res : { month, objects: [], error: res.error || 'Не удалось посчитать' };
+  S.msum.month = month;
+  if (S.tab === 'grid' && S.gv === 'objects') render();
+}
+const MAT_ORDER = { 'Нужно заказать': 0, 'Заказано': 1, 'Частично': 2, 'До востребования': 3, 'Отложена': 4, 'На объекте': 5 };
+function reqDates() { return [...new Set(S.data.materials.map(m => m.date).filter(Boolean))].sort(); }
+const reqNo = date => reqDates().indexOf(date) + 1;
+const reqName = date => 'Заявка №' + reqNo(date) + ' · ' + S.data.object.name;
+function gridMats() {
+  const q = (S.gq || '').trim().toLowerCase(), f = S.gmf || 'Все';
+  let list = S.data.materials.filter(m => (!q || m.name.toLowerCase().includes(q) || reqName(m.date).toLowerCase().includes(q) || ('№' + reqNo(m.date)) === q || String(reqNo(m.date)) === q) && (f === 'Все' || (f === 'Ждём' ? !isHere(m) && !isDeferred(m) && !isHold(m) : f === 'На объекте' ? isHere(m) : f === 'До востребования' ? isHold(m) : f === 'Отложена' ? isDeferred(m) : m.status === f)));
+  const k = (S.gms || { k: 'date', dir: -1 }), dir = k.dir;
+  const val = { date: m => m.date || '', name: m => m.name.toLowerCase(), need: need, ordered: m => m.ordered, onSite: m => m.onSite, left: left, status: m => MAT_ORDER[m.status] ?? 9 }[k.k] || (m => m.date);
+  return list.slice().sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+}
+function gridMatsView() {
+  const list = gridMats(), by = {};
+  list.forEach(m => (by[m.date || ''] = by[m.date || ''] || []).push(m));
+  const dates = Object.keys(by).sort().reverse();
+  const open = S.gopen || (S.gopen = {});
+  const th = (key, label, l) => '<th class="' + (l ? 'l' : '') + '" data-act="gmsort" data-v="' + key + '">' + label + (S.gms && S.gms.k === key ? (S.gms.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>';
+  const tone = m => isHere(m) ? 'ok' : (isHold(m) || isDeferred(m)) ? '' : 'warn';
+  const all = S.data.materials;
+  const cards = dates.map(d => {
+    const items = by[d], full = all.filter(m => m.date === d), done = full.filter(isHere).length, hold = full.filter(m => isHold(m) || isDeferred(m)).length;
+    const pct = full.length ? Math.round(done / full.length * 100) : 0;
+    const state = done === full.length ? '<span class="tag ok">всё принято</span>' : '<span class="tag warn">ждём: ' + (full.length - done - hold) + '</span>' + (hold ? ' <span class="tag">отложено: ' + hold + '</span>' : '');
+    const isOpen = !!open[d];
+    return '<div class="req-card"><div class="req-h" data-act="gmtoggle" data-v="' + d + '" aria-expanded="' + isOpen + '"><span class="chev">' + (isOpen ? '▾' : '▸') + '</span>' +
+      '<div class="grow"><b>' + esc(reqName(d)) + '</b><div class="sub">от ' + dmy(d) + ' · позиций: ' + full.length + (items.length !== full.length ? ' (показано ' + items.length + ')' : '') + '</div></div>' +
+      '<div class="prog" title="Принято ' + done + ' из ' + full.length + '"><i style="width:' + pct + '%"></i></div><span class="pct">' + done + ' из ' + full.length + '</span>' + state + '</div>' +
+      (isOpen ? '<table class="tbl"><thead><tr><th class="l">№</th>' + th('name', 'Материал', 1) + '<th class="l">Ед.</th>' + th('need', 'Нужно') + th('ordered', 'Заказано') + th('onSite', 'На объекте') + th('left', 'Осталось') + th('status', 'Статус', 1) + '<th class="l">Комментарий</th></tr></thead><tbody>' +
+        items.map((m, n) => '<tr data-act="receive" data-row="' + m.row + '"><td class="l">' + (full.indexOf(m) + 1) + '</td><td class="l"><b>' + esc(m.name) + '</b></td><td class="l">' + esc(m.unit) + '</td><td>' + fmt(need(m)) + '</td><td>' + fmt(m.ordered) + '</td><td>' + fmt(m.onSite) + '</td><td style="font-weight:600">' + fmt(left(m)) + '</td><td class="l"><span class="tag ' + tone(m) + '">' + esc(m.pending ? 'отправляется' : m.status) + '</span></td><td class="l" style="color:var(--ink2);max-width:320px">' + esc(m.comment || '') + '</td></tr>').join('') + '</tbody></table>' : '') + '</div>';
+  }).join('');
+  return '<div class="gfilters" style="margin-top:-4px"><button class="chip" data-act="gmall" data-v="1">Развернуть все</button><button class="chip" data-act="gmall" data-v="0">Свернуть все</button><span class="grow"></span><span style="color:var(--ink2);font-size:13px">Заявок: ' + dates.length + '</span></div>' +
+    (cards || '<div class="empty">Ничего не найдено</div>') +
+    '<div class="grid-legend"><span>Нажмите на заявку, чтобы открыть список. Нажмите на позицию, чтобы принять материал. Номер заявки считается по порядку дат.</span></div>';
+}
+function gridRefresh() { const b = $('gbody'); if (b) b.innerHTML = gridBody(); }
+function gridCsv() {
+  const line = a => a.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';');
+  const n = v => String(v).replace('.', ',');
+  const days = gridDays(), out = []; let name = 'FDG ' + gridMonth();
+  if (S.gv === 'mats') {
+    name = 'FDG материалы'; out.push(line(['Заявка №', 'Дата заявки', 'Материал', 'Ед.', 'Нужно', 'Заказано', 'На объекте', 'Осталось', 'Статус', 'Комментарий']));
+    gridMats().forEach(m => out.push(line([reqNo(m.date), m.date, m.name, m.unit, n(need(m)), n(m.ordered), n(m.onSite), n(left(m)), m.status, m.comment || ''])));
+  } else if (S.gv === 'objects') {
+    const d = S.msum; if (!d || !d.objects) return toast('Сначала дождитесь расчёта');
+    name = 'FDG объекты ' + gridMonth(); out.push(line(['Объект', 'Людей', 'Смен', 'Начислено', 'К выплате', 'Ждём материалов']));
+    d.objects.forEach(o => out.push(line([o.name, o.people, n(o.shifts), o.accrued, o.due, o.waiting])));
+  } else if (S.gv === 'month') {
+    name = 'FDG итоги ' + gridMonth(); out.push(line(['Сотрудник', 'Должность', 'Смен', 'Ставка', 'Начислено', 'Оплачено', 'К выплате']));
+    S.data.workers.filter(w => !w.hidden && w.hasTab).forEach(w => { const st = gridStats(w, days); out.push(line([w.fio, w.role || '', n(st.q), w.rate || 0, st.sum, st.paid, st.due])); });
+  } else {
+    out.push(line(['Сотрудник', 'Должность', ...days.map(d => d.slice(8)), 'Смен', 'Ставка', 'Начислено']));
+    gridWorkers(days).forEach(w => { const c = days.map(d => { const x = shiftOf(w, d); return x ? n(x.q) : ''; }); const st = gridStats(w, days); out.push(line([w.fio, w.role || '', ...c, n(st.q), w.rate || 0, st.sum])); });
+  }
+  const blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function gridApply(w, d, to) {
+  const x = shiftOf(w, d), from = x ? x.q : 0;
+  w.shifts = (w.shifts || []).filter(z => z.date !== d);
+  if (to > 0) w.shifts.push({ date: d, q: to, paid: false });
+  w.shifts.sort((a, b) => a.date.localeCompare(b.date));
+  w.unpaid = w.shifts.filter(z => !z.paid);
+  if (S.data.date === d) {
+    w.day = { q: to, paid: false, other: '' }; w.mark = to > 0 ? { by: S.user.name, at: d + ' ' + new Date().toTimeString().slice(0, 5) } : null;
+    const n = Math.max(0, (S.data.marked[d] || 0) + (from <= 0 && to > 0 ? 1 : from > 0 && to <= 0 ? -1 : 0)); if (n) S.data.marked[d] = n; else delete S.data.marked[d];
+    if (S.data.reports) S.data.reports[S.obj] = S.data.workers.filter(z => z.day.q > 0).length;
+  }
+  return { calRow: w.calRow, fio: w.fio, from, to };
+}
+function gridSet(w, d, to) { enqueue('saveDay', [d, [gridApply(w, d, to)]]); }
+function gridSetMany(cells, to) {
+  const by = {};
+  cells.forEach(c => { const w = find(c.row); if (!w) return; const x = shiftOf(w, c.date); if (x && x.paid) return; const ch = gridApply(w, c.date, to); if (ch.from !== ch.to) (by[c.date] = by[c.date] || []).push(ch); });
+  Object.entries(by).forEach(([d, ch]) => enqueue('saveDay', [d, ch]));
+  return Object.values(by).reduce((a, x) => a + x.length, 0);
+}
+// выделение мышью: протянуть по ячейкам таблицы
+let gDrag = null;
+function gRect(a, b) {
+  const rows = [...document.querySelectorAll('table.grid tbody tr')];
+  const r1 = Math.min(a.r, b.r), r2 = Math.max(a.r, b.r), c1 = Math.min(a.c, b.c), c2 = Math.max(a.c, b.c), cells = [];
+  for (let r = r1; r <= r2; r++) { const tds = rows[r] ? rows[r].querySelectorAll('td.c') : []; for (let c = c1; c <= c2; c++) if (tds[c]) cells.push(tds[c]); }
+  return cells;
+}
+const gPos = td => { const tr = td.parentElement; return { r: [...tr.parentElement.children].indexOf(tr), c: [...tr.querySelectorAll('td.c')].indexOf(td) }; };
+document.addEventListener('mousedown', e => {
+  const td = e.target.closest && e.target.closest('table.grid td.c'); if (!td || e.button) return;
+  gDrag = { a: gPos(td), b: gPos(td), moved: false };
+});
+document.addEventListener('mouseover', e => {
+  if (!gDrag) return; const td = e.target.closest && e.target.closest('table.grid td.c'); if (!td) return;
+  const b = gPos(td); if (b.r === gDrag.b.r && b.c === gDrag.b.c) return;
+  gDrag.b = b; gDrag.moved = true;
+  document.querySelectorAll('table.grid td.sel').forEach(x => x.classList.remove('sel'));
+  gRect(gDrag.a, gDrag.b).forEach(x => x.classList.add('sel'));
+});
+document.addEventListener('mouseup', () => {
+  if (!gDrag) return; const d = gDrag; gDrag = null;
+  if (!d.moved) return;
+  const cells = gRect(d.a, d.b).map(td => ({ row: +td.dataset.row, date: td.dataset.d }));
+  S.gsel = cells.length > 1 ? cells : null; S.gSkipClick = true; setTimeout(() => { S.gSkipClick = false; }, 0);
+  render();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.gsel) { S.gsel = null; render(); } });
+
+function render() {
+  const view = $('view'), nav = $('nav'), dock = $('dock');
+  if (!S.pin || S.waiting) { view.innerHTML = S.pin ? waitingView() : loginView(); nav.classList.add('hidden'); dock.innerHTML = ''; return; }
+  if (!S.user || !S.data) { view.innerHTML = '<div class="empty">Загружаю таблицу…<br><button class="plain" style="min-height:44px" data-act="reload">Повторить</button></div>'; return; }
+  if (isSupply()) S.tab = 'materials';
+  if (S.tab === 'pay' && !isAdmin()) S.tab = 'shifts';
+  if (S.tab === 'sum' && !(isAdmin() && S.data.objects.length > 1)) S.tab = 'shifts';
+  if (S.tab === 'grid' && !(isAdmin() && innerWidth >= 900)) S.tab = 'shifts';
+  view.className = S.tab === 'grid' ? 'wide-main' : '';
+
+  const strip = $('days');
+  const stripPos = strip ? strip.scrollLeft : null;
+  view.innerHTML = S.tab === 'shifts' ? shiftsView() : S.tab === 'site' ? siteView() : S.tab === 'pay' ? payView() : S.tab === 'sum' ? sumView() : S.tab === 'grid' ? gridView() : materialsView();
+  const days = $('days');
+  if (days) {
+    const cur = days.querySelector('[aria-current]');
+    if (stripPos !== null) days.scrollLeft = stripPos;
+    if (cur && (stripPos === null || cur.offsetLeft < days.scrollLeft || cur.offsetLeft > days.scrollLeft + days.clientWidth - 46))
+      days.scrollLeft = cur.offsetLeft - days.clientWidth / 2;
+  }
+
+  const tabs = [['shifts','people','Смены'], ['site','list','На объекте'], ['pay','wallet','Оплата'], ['sum','chart','Сводка'], ['grid','list','Таблица'], ['materials','box','Материалы']]
+    .filter(t => isSupply() ? t[0] === 'materials' : (t[0] !== 'pay' || isAdmin()) && (t[0] !== 'sum' || (isAdmin() && S.data.objects.length > 1)) && (t[0] !== 'grid' || isAdmin()));
+  nav.classList.remove('hidden');
+  nav.innerHTML = tabs.map(t => '<button class="' + (t[0] === 'grid' ? 'deskonly' : '') + '" data-act="tab" data-v="' + t[0] + '"' + (S.tab === t[0] ? ' aria-current="page"' : '') + '>' + icon(t[1]) + t[2] + '</button>').join('');
+
+  let bar = '';
+  if ((S.tab === 'shifts' || S.tab === 'site') && draftCount()) {
+    const n = draftCount();
+    bar = '<button class="wide plain" data-act="discard">Сбросить</button><button class="wide primary" data-act="save"' + (S.saving ? ' disabled' : '') + '>' +
+      (S.saving ? 'Вношу…' : (reportCount(S.obj) ? 'Обновить отчёт · ' : 'Внести в отчёт · ') + n) + '</button>';
+  }
+  if (S.tab === 'grid' && S.gv === 'shifts' && S.gsel && S.gsel.length) bar = '<div class="gbar"><b>Выбрано ячеек: ' + S.gsel.length + '</b>' +
+    ['1', '0.5', '1.5', '2'].map(v => '<button class="primary" data-act="gbulk" data-v="' + v + '">' + v.replace('.', ',') + '</button>').join('') +
+    '<button class="tinted" data-act="gbulk" data-v="0">Очистить</button><button class="plain" data-act="gclear">Отмена</button></div>';
+  if (S.tab === 'materials' && !isSupply() && S.mat === 'receive' && S.recv.size) bar = '<button class="wide plain" data-act="recvClear">Снять</button><button class="wide primary" data-act="recvDo">Принять отмеченное · ' + S.recv.size + '</button>';
+  if (S.tab === 'pay' && S.payView === 'due' && payable(S.data.workers.filter(w => w.unpaid.length)).length)
+    bar = '<button class="wide tinted" data-act="paySheet">Ведомость</button><button class="wide primary" data-act="askPayAll">Оплатить всё</button>';
+  dock.innerHTML = bar ? '<div>' + bar + '</div>' : '';
+}
+
+const val = id => Number(String($(id).value).replace(/\s/g, '').replace(',', '.'));
+
+const ACT = {
+  key: el => key(el.dataset.v),
+  gcell: el => {
+    if (S.gSkipClick) return;
+    if (S.gsel) { S.gsel = null; }
+    const w = find(+el.dataset.row), d = el.dataset.d; if (!w) return;
+    const x = shiftOf(w, d); if (x && x.paid) return toast('Эта смена уже оплачена');
+    const cur = x ? x.q : 0, nxt = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length] ?? 1;
+    const top = document.querySelector('.grid-wrap'), sl = top ? top.scrollLeft : 0, st = top ? top.scrollTop : 0;
+    gridSet(w, d, nxt); render();
+    const n = document.querySelector('.grid-wrap'); if (n) { n.scrollLeft = sl; n.scrollTop = st; }
+  },
+  gmonth: el => { S.gsel = null; const v = +el.dataset.v; if (!v) S.gm = (S.data.date || today()).slice(0, 7); else { let y = +gridMonth().slice(0, 4), m = +gridMonth().slice(5, 7) + v; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } S.gm = y + '-' + String(m).padStart(2, '0'); } render(); },
+  gcsv: () => gridCsv(),
+  gprint: () => window.print(),
+  gview: el => { S.gv = el.dataset.v; S.gsel = null; S.gq = ''; render(); },
+  grole: el => { S.gRole = el.dataset.v; render(); },
+  gunpaid: () => { S.gUnpaid = !S.gUnpaid; render(); },
+  gmtoggle: el => { const o = S.gopen || (S.gopen = {}), d = el.dataset.v; o[d] = !o[d]; gridRefresh(); },
+  gmall: el => { const o = S.gopen = {}; if (el.dataset.v === '1') reqDates().forEach(d => { o[d] = true; }); gridRefresh(); },
+  gmatf: el => { S.gmf = el.dataset.v; render(); },
+  gmsort: el => { const k = el.dataset.v, c = S.gms || { k: 'date', dir: -1 }; S.gms = { k, dir: c.k === k ? -c.dir : 1 }; render(); },
+  gclear: () => { S.gsel = null; render(); },
+  gbulk: el => { const to = +el.dataset.v, cells = S.gsel || []; S.gsel = null; const n = gridSetMany(cells, to); render(); toast(n ? 'Изменено ячеек: ' + n : 'Нечего менять'); },
+  tab: el => { S.tab = el.dataset.v; S.q = ''; S.mat = 'home'; S.recv = new Set(); render(); scrollTo(0, 0); if (S.tab === 'sum') loadSum(); },
+  set: el => { S[el.dataset.k] = el.dataset.v; render(); },
+  date: el => { S.date = el.dataset.v; render(); load(); },
+  mark: el => mark(+el.dataset.row),
+  repeat: repeatLast,
+  save: save,
+  discard: () => { const old = S.drafts[S.date], d = S.date; delete S.drafts[d]; saveDrafts(); render();
+    toast('Отметки сброшены', { label: 'Вернуть', run: () => { S.drafts[d] = old; saveDrafts(); render(); } }); },
+  person: el => { const w = find(+el.dataset.row); openSheet('person', { row: w.calRow, hours: (qOf(w) || 1) * HOURS() }); },
+  step: el => { S.sheet.hours = Math.min(16, Math.max(.5, S.sheet.hours + Number(el.dataset.v))); renderSheet(); },
+  hours: el => { S.sheet.hours = Number(el.dataset.v); renderSheet(); },
+  applyHours: () => { const w = find(S.sheet.row); setDraft(w, Math.round(S.sheet.hours / HOURS() * 10000) / 10000); closeSheet(); render(); },
+  addPeople: () => openSheet('people', { pick: new Set(), q: '', open: {} }),
+  grp: el => { const o = S.sheet.open, k = el.dataset.v; o[k] = !o[k]; renderSheet(); },
+  dropShift: () => { setDraft(find(S.sheet.row), 0); closeSheet(); render(); },
+  roster: el => { const r = +el.dataset.row; S.sheet.pick.has(r) ? S.sheet.pick.delete(r) : S.sheet.pick.add(r); renderSheet(); },
+  addPicked: () => { const n = S.sheet.pick.size; S.sheet.pick.forEach(r => setDraft(find(r), 1)); closeSheet(); S.tab = 'shifts'; render(); scrollTo(0, 0); toast('Отмечено: ' + n + '. Теперь нажмите «Внести в отчёт».'); },
+  newPerson: () => openSheet('new', { fio: '', role: 'Подсобный рабочий', rate: '' }),
+  fromCommon: el => { const p = S.data.common.concat(S.data.people).find(x => x.fio === el.dataset.v); openSheet('new', { fio: p.fio, role: p.role || 'Подсобный рабочий', rate: '', known: true }); },
+  objects: () => openSheet('objects'),
+  object: el => { if (el.dataset.v === S.obj) return closeSheet(); switchObject(el.dataset.v); },
+  manage: () => openSheet('manage'),
+  manageOne: el => openSheet('manageOne', { fio: el.dataset.v }),
+  remove: el => {
+    const all = el.dataset.v === 'all', fio = S.sheet.fio;
+    if (all && !S.sheet.sure) { S.sheet.sure = true; return renderSheet(); }
+    closeSheet();
+    const w = S.data.workers.find(x => x.fio === fio);
+    if (w) w.hidden = true;
+    S.data.common = S.data.common.filter(p => p.fio !== fio);
+    if (all) S.data.people = (S.data.people || []).filter(p => p.fio !== fio);
+    else S.data.common.push({ fio, role: w ? w.role : '', removed: false });
+    enqueue('removeWorker', [fio, all]);
+    render(); toast(all ? 'Удалён из общего списка' : 'Убран с объекта');
+  },
+  role: el => { keepNew(); S.sheet.role = el.dataset.v; renderSheet(); },
+  createPerson: () => {
+    if (S.busy) return;
+    keepNew();
+    const form = S.sheet;
+    const fio = form.fio.trim().replace(/\s+/g, ' ');
+    if (fio.length < 2) return toast('Введите имя');
+    const rate = isAdmin() ? Number(String(form.rate).replace(/\s/g, '')) || 0 : 0;
+    const same = S.data.workers.find(x => x.fio.trim().toLowerCase() === fio.toLowerCase());
+    if (same && !same.hidden) return toast('Этот человек уже на объекте');
+    let w = same, meta = null;
+    if (same) { same.hidden = false; if (rate && isAdmin()) same.rate = rate; }
+    else {
+      const known = (S.data.people || []).find(p => p.fio.toLowerCase() === fio.toLowerCase());
+      w = { calRow: -(Date.now() + (++tempSeq)), fio, role: form.role.trim() || 'Подсобный рабочий', day: { q: 0, paid: false, other: '' }, minor: false, mark: null, elsewhere: [], hidden: false, pending: true };
+      if (isAdmin()) Object.assign(w, { hasTab: true, rate, advance: 0, overtime: 0, note: '', requisites: known ? known.requisites || '' : '', shifts: [], unpaid: [] });
+      S.data.workers.push(w); meta = { temp: w.calRow };
+    }
+    S.data.common = S.data.common.filter(p => p.fio.toLowerCase() !== fio.toLowerCase());
+    closeSheet();
+    enqueue('addWorker', [{ fio, role: form.role, rate }], meta);
+    if (canEdit(w)) { setDraft(w, 1); S.tab = 'shifts'; render(); toast('Добавлен. Теперь нажмите «Внести в отчёт».'); }
+    else { render(); toast('Добавлен в таблицу'); }
+  },
+  rate: () => {
+    const w = find(S.sheet.row);
+    const rate = val('rate');
+    if (!(rate > 0)) return toast('Введите ставку числом');
+    w.rate = rate;
+    enqueue('updateRate', [w.calRow, w.fio, rate]);
+    render(); renderSheet(); toast('Ставка сохранена');
+  },
+  day: el => { const k = el.dataset.v; S.skip.has(k) ? S.skip.delete(k) : S.skip.add(k); render(); renderSheet(); },
+  copyIban: () => copy(ibanOf(find(S.sheet.row).requisites), 'Счёт скопирован'),
+  copyAll: () => copy(find(S.sheet.row).requisites, 'Реквизиты скопированы'),
+  adjDir: el => { const s = S.sheet; s.draftAmt = $('aAmt').value; s.draftWhy = $('aWhy').value; s.dir = el.dataset.v; renderSheet(); },
+  adjApply: () => {
+    const w = find(S.sheet.row), n = val('aAmt'), why = $('aWhy').value.trim();
+    if (!(n > 0)) return toast('Введите сумму');
+    if (!why) return toast('Напишите причину');
+    S.adj[w.calRow] = { delta: (S.sheet.dir === 'plus' ? 1 : -1) * n, reason: why };
+    S.sheet.draftAmt = S.sheet.draftWhy = undefined; renderSheet(); toast('Сумма изменена');
+  },
+  adjClear: () => { delete S.adj[S.sheet.row]; S.sheet.draftAmt = S.sheet.draftWhy = undefined; S.sheet.dir = undefined; renderSheet(); },
+  exportCsv: () => {
+    const text = csvOf(historyRows());
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'oplaty-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      toast('Таблица скачана');
+    } catch (e) { copy(text, 'Таблица скопирована, вставьте её в Excel'); }
+  },
+  payOne: () => openSheet('confirm', { workers: [find(S.sheet.row)] }),
+  fromHistory: () => { const p = S.data.history.find(x => x.id === S.sheet.id); openSheet('person', { row: S.data.workers.find(x => x.fio === p.fio).calRow }); },
+  askPayAll: () => openSheet('confirm', { workers: payable(S.data.workers.filter(w => w.unpaid.length)) }),
+  doPay: doPay,
+  payment: el => openSheet('payment', { id: el.dataset.v }),
+  cancelPayment: () => { if (S.sheet.sure) return cancelPay([S.sheet.id]); S.sheet.sure = true; renderSheet(); },
+  paySheet: () => openSheet('text', { title: 'Ведомость', text: paySheetText() }),
+  copyText: () => copy(S.sheet.text, 'Скопировано'),
+  toggle: el => { S.open[el.dataset.v] = el.getAttribute('aria-expanded') !== 'true'; render(); },
+  shareReq: el => openSheet('text', { title: 'Заявка', text: requestText(el.dataset.v) }),
+  receive: el => +el.dataset.row < 0 ? toast('Заявка ещё отправляется, подождите секунду') : openSheet('receive', { row: +el.dataset.row }),
+  recvOpen: () => { S.mat = 'receive'; S.recv = new Set(); render(); scrollTo(0, 0); },
+  recvBack: () => { S.mat = 'home'; S.recv = new Set(); render(); scrollTo(0, 0); },
+  pick: el => { const r = +el.dataset.row; if (r < 0) return toast('Заявка ещё отправляется, подождите секунду'); S.recv.has(r) ? S.recv.delete(r) : S.recv.add(r); render(); },
+  pickAll: el => {
+    const rows = S.data.materials.filter(m => m.date === el.dataset.v && !m.pending && !isHere(m) && !isDeferred(m) && !isHold(m)).map(m => m.row);
+    const all = rows.every(r => S.recv.has(r));
+    rows.forEach(r => all ? S.recv.delete(r) : S.recv.add(r)); render();
+  },
+  recvClear: () => { S.recv = new Set(); render(); },
+  recvDo: () => {
+    const items = [...S.recv].map(r => S.data.materials.find(m => m.row === r)).filter(m => m && !m.pending && left(m) > 0).map(m => ({ row: m.row, name: m.name, qty: left(m) }));
+    if (!items.length) return toast('Нечего принимать');
+    applyReceive(items); enqueue('receiveMaterials', [items]);
+    S.recv = new Set(); render(); toast('Принято позиций: ' + items.length);
+  },
+  submitOpen: () => openSheet('submit', { items: [blankItem()], when: 'now', sendOn: addDays(today(), 1) }),
+  subAdd: () => { S.sheet.items.push(blankItem()); renderSheet(); },
+  subDel: el => { S.sheet.items.splice(+el.dataset.i, 1); renderSheet(); },
+  subPhotoDel: el => { S.sheet.items[+el.dataset.i].photo = ''; renderSheet(); },
+  subWhen: el => { S.sheet.when = el.dataset.v; renderSheet(); },
+  subDo: async () => {
+    const s = S.sheet;
+    const items = s.items.filter(it => it.name.trim() || it.photo).map(it => ({ name: it.name.trim(), qty: Number(String(it.qty).replace(',', '.')), unit: it.unit, comment: it.comment.trim(), link: it.link.trim(), photo: it.photo }));
+    if (!items.length) return toast('Напишите, что нужно');
+    if (items.some(it => !it.name)) return toast('У каждого пункта нужно название');
+    if (items.some(it => !(it.qty > 0))) return toast('Укажите количество у каждого пункта');
+    if (s.when === 'later' && !(s.sendOn > today())) return toast('Выберите день после сегодняшнего');
+    closeSheet();
+    const later = s.when === 'later' ? s.sendOn : '';
+    applyRequest(today(), items, later); enqueue('addRequest', [today(), items, later]);
+    S.matView = 'wait'; S.open[today()] = true; render();
+    toast(later ? 'Заявка отложена до ' + short(later) : 'Заявка подана: ' + items.length + ' ' + plural(items.length, 'позиция', 'позиции', 'позиций'));
+  },
+  photo: async el => {
+    const row = +el.dataset.row;
+    openSheet('photo', { row, src: '', fail: false });
+    const res = await api('getPhoto', S.pin, row);
+    if (S.sheet && S.sheet.type === 'photo' && S.sheet.row === row) { S.sheet.src = res.ok ? res.data : ''; S.sheet.fail = !res.ok; renderSheet(); }
+  },
+  copyReq: el => copy(requestText(el.dataset.v), 'Заявка скопирована'),
+  waReq: el => window.open('https://wa.me/?text=' + encodeURIComponent(requestText(el.dataset.v)), '_blank', 'noopener'),
+  doReceive: () => {
+    const m = S.data.materials.find(x => x.row === S.sheet.row);
+    const qty = val('got');
+    if (!(qty > 0)) return toast('Введите, сколько привезли');
+    const note = $('gotNote').value.trim();
+    closeSheet();
+    const items = [{ row: m.row, name: m.name, qty, comment: note }];
+    applyReceive(items); enqueue('receiveMaterials', [items]);
+    render(); toast('Принято: ' + fmt(qty) + ' ' + m.unit);
+  },
+  askAll: el => openSheet('all', { items: S.data.materials.filter(m => m.date === el.dataset.v && !m.pending && !isHere(m) && !isHold(m) && left(m) > 0) }),
+  receiveAll: () => {
+    const items = S.sheet.items.map(m => ({ row: m.row, name: m.name, qty: left(m) }));
+    closeSheet();
+    applyReceive(items); enqueue('receiveMaterials', [items]);
+    render(); toast('Принято позиций: ' + items.length);
+  },
+  addOpen: () => openSheet('add', { text: '' }),
+  addCheck: () => {
+    S.sheet.text = $('wa').value;
+    const r = parseRequest(S.sheet.text);
+    if (!r.items.length) return toast('Вставьте хотя бы одну позицию');
+    S.sheet.items = r.items; S.sheet.date = r.date; renderSheet();
+  },
+  addBack: () => { S.sheet.items = null; renderSheet(); },
+  doAdd: async () => {
+    const sheet = S.sheet, date = $('reqDate').value;
+    if (!date) return toast('Укажите дату заявки');
+    if (sheet.items.some(it => !(it.qty > 0))) return toast('Проверьте количество');
+    const items = sheet.items.map(it => ({ name: it.name, unit: it.unit, qty: it.qty, comment: it.comment }));
+    closeSheet();
+    applyRequest(date, items, ''); enqueue('addRequest', [date, items, '']);
+    S.matView = 'wait'; S.open[date] = true; render();
+    toast('Заявка записана: ' + items.length + ' ' + plural(items.length, 'позиция', 'позиции', 'позиций'));
+  },
+  me: () => openSheet('me'),
+  reload: () => { closeSheet(); load(); },
+  logout: logout,
+  go: el => go(el.dataset.v),
+  otherPhone: () => { S.phone = ''; store.set('iqos_phone', ''); go('login'); },
+  accounts: () => openSheet('accounts'),
+  objNew: () => openSheet('newObj', { name: '', addr: '' }),
+  objCreate: async () => {
+    if (S.busy) return;
+    const f = S.sheet;
+    if (f.name.trim().length < 2) return toast('Введите название объекта');
+    S.busy = true; renderSheet();
+    const res = await api('createObject', S.pin, f.name, f.addr);
+    S.busy = false;
+    if (!res.ok) return renderSheet();
+    switchObject(res.id);
+    toast('Объект создан. Добавьте людей на вкладке «Смены».');
+  },
+  account: el => {
+    const a = S.data.accounts.find(x => x.phone === el.dataset.v);
+    const pick = new Set(a.objects);
+    if (!a.hasPin && !pick.size) pick.add(S.obj);
+    openSheet('account', { phone: a.phone, pick, role: a.role === 'supply' ? 'supply' : 'foreman', code: a.hasPin ? '' : randomPin() });
+  },
+  copyPin: () => copy(pinMessage(S.sheet), 'Сообщение скопировано'),
+  accRole: el => { S.sheet.role = el.dataset.v; renderSheet(); },
+  grant: el => { const p = S.sheet.pick, id = el.dataset.v; p.has(id) ? p.delete(id) : p.add(id); renderSheet(); },
+  saveAccess: async () => {
+    const { phone, pick, code, role } = S.sheet;
+    const a = S.data.accounts.find(x => x.phone === phone);
+    if (code && !/^\d{4}$/.test(code)) return toast('ПИН-код — это 4 цифры');
+    if (!a.hasPin && (!code || !pick.size)) return toast('Выберите объект и назначьте ПИН-код');
+    closeSheet();
+    const res = await api('setAccess', S.pin, phone, [...pick], code, role);
+    if (!res.ok) return;
+    await load();
+    if (code) openSheet('sendPin', { phone, name: a.name, code });
+    else toast('Доступ сохранён');
+  },
+  deleteAccount: async () => {
+    if (!S.sheet.sure) { S.sheet.sure = true; return renderSheet(); }
+    const phone = S.sheet.phone;
+    closeSheet();
+    const res = await api('deleteAccount', S.pin, phone);
+    if (res.ok) { await load(); toast('Аккаунт удалён'); }
+  },
+  close: closeSheet,
+  toastRun: () => { $('toast').classList.add('hidden'); if (toastRun) toastRun(); }
+};
+function keepNew() {
+  S.sheet.fio = $('nFio').value; S.sheet.role = $('nRole').value;
+  if ($('nRate')) S.sheet.rate = $('nRate').value;
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  if (el.dataset.act === 'backdrop') { if (e.target === el) closeSheet(); return; }
+  ACT[el.dataset.act](el);
+});
+document.addEventListener('input', e => {
+  const field = { lPhone: 'phone', rPhone: 'phone', rFirst: 'first', rLast: 'last' }[e.target.id];
+  if (field) S.form[field] = e.target.value;
+  if (e.target.id === 'oName') S.sheet.name = e.target.value;
+  if (e.target.id === 'oAddr') S.sheet.addr = e.target.value;
+  if (e.target.id === 'aPin') S.sheet.code = e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+  if (e.target.id === 'search') {
+    S.q = e.target.value;
+    if ($('mats')) $('mats').innerHTML = materialsList();
+  }
+  if (e.target.id === 'gQ') { S.gq = e.target.value; gridRefresh(); }
+  if (e.target.id === 'rosterSearch') {
+    S.sheet.q = e.target.value; renderSheet();
+    const el = $('rosterSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+  }
+  if (e.target.dataset.i !== undefined) S.sheet.items[+e.target.dataset.i].qty = Number(e.target.value.replace(',', '.'));
+  if (e.target.dataset.sf !== undefined && S.sheet) {
+    S.sheet.items[+e.target.dataset.si][e.target.dataset.sf] = e.target.value;
+    if (e.target.dataset.sf === 'name') { const t = e.target.closest('.item-card').querySelector('.row .grow'); if (t) t.innerHTML = '<b>' + (+e.target.dataset.si + 1) + '.</b> ' + (esc(e.target.value) || 'Пункт'); }
+  }
+  if (e.target.id === 'hsearch') { S.hq = e.target.value; $('hist').innerHTML = historyList(); }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.dataset.form === 'login') {
+    const p = phoneDigits(S.form.phone);
+    if (!p) return toast('Проверьте номер телефона');
+    S.phone = p; return go('pin');
+  }
+  if (!S.form.first.trim() || !S.form.last.trim()) return toast('Напишите имя и фамилию');
+  if (!phoneDigits(S.form.phone)) return toast('Проверьте номер телефона');
+  sendRequest();
+});
+document.addEventListener('change', async e => {
+  if (e.target.dataset.photo !== undefined && e.target.files[0]) {
+    const i = +e.target.dataset.photo, s = S.sheet;
+    try { const data = await compress(e.target.files[0]); if (S.sheet === s) { s.items[i].photo = data; renderSheet(); } }
+    catch (err) { toast('Не удалось прочитать фото'); }
+    return;
+  }
+  if (e.target.id === 'sendOn' && S.sheet) { S.sheet.sendOn = e.target.value; return; }
+  if (e.target.id === 'picker' && e.target.value) { S.date = e.target.value; render(); load(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeSheet();
+  if (S.pin || e.target.tagName === 'INPUT') return;
+  if (/^\d$/.test(e.key)) key(e.key);
+  if (e.key === 'Backspace') key('del');
+});
+
+/* ---------- демо без таблицы (имена и суммы выдуманы) ---------- */
+const DEMO = (() => {
+  const t = today();
+  const m = list => { const o = {}; list.forEach(([d, q, paid]) => o[addDays(t, d)] = { q, paid: !!paid }); return o; };
+  const req = n => n + '\nДемо Банк\nKZ00 0000 0000 0000 0000';
+  const mk = (calRow, fio, role, rate, marks, extra) => Object.assign({ calRow, fio, role, rate, advance: 0, overtime: 0, note: '', requisites: '', marks: m(marks) }, extra);
+  const staff = [
+    mk(6, 'Арман', 'Подсобный рабочий', 13000, [[-3,1,true],[-2,1],[-1,1]], { requisites: req('Арман Демо'), advance: 5000 }),
+    mk(7, 'Берик', 'Подсобный рабочий', 13000, [[-2,1],[-1,1]], { requisites: req('Берик Демо') }),
+    mk(8, 'Виктор', 'Электрик', 20000, [[-1,.75]], { requisites: req('Виктор Демо') }),
+    mk(9, 'Галым', 'Подсобный рабочий', 13000, [[-1,1]], { requisites: req('Арман Демо'), note: 'Карта Армана' }),
+    mk(10, 'Данияр', 'Мастер-универсал', 25000, [[-3,1,true]], { requisites: req('Данияр Демо') }),
+    mk(11, 'Ермек', 'Монтажник', 18000, []),
+    mk(12, 'Жандос', 'Монтажник', 18000, [], { requisites: req('Жандос Демо') }),
+    mk(13, 'Иван', 'Сварщик', 22000, [])
+  ];
+  const dom = new Date().getDate();
+  staff.forEach(p => { for (let k = 4; k < dom; k++) { const off = -k, dt = addDays(t, off), wd = parse(dt).getDay(); if (p.calRow > 11 && k % 2) continue; if (wd !== 0 && (p.calRow + k) % 4 !== 0 && !p.marks[dt]) p.marks[dt] = { q: (p.calRow + k) % 5 === 0 ? 0.5 : 1, paid: k > 8 }; } });
+  const mat = (row, date, name, unit, ordered, onSite, status, comment) => ({ row, date: addDays(t, date), name, unit, planned: 0, ordered, onSite, status, comment: comment || '', link: '', photo: false, sendOn: '' });
+  const mats = [
+    mat(4, -20, 'Мешки строительные усиленные', 'шт', 500, 500, 'На объекте'),
+    mat(5, -12, 'Воздуховод оцинкованный Ø160', 'м.п.', 45, 30, 'Частично', 'Часть смонтирована, довоз остатка'),
+    mat(6, -12, 'Гипсокартон влагостойкий 12,5 мм', 'лист', 80, 80, 'На объекте'),
+    mat(7, -2, 'Каски оранжевые', 'шт', 10, 0, 'Заказано', 'новые'),
+    mat(8, -2, 'Леса строительные', 'компл', 3, 0, 'До востребования', 'собрать на базе, не отправлять'),
+    mat(9, -2, 'Бахилы', 'шт', 200, 0, 'Заказано')
+  ];
+  const history = [{ id: 'D0', date: addDays(t, -2), fio: 'Данияр', days: [{ date: addDays(t, -3), q: 1 }], rate: 25000, base: 25000, advance: 0, overtime: 0, amount: 25000, receiver: 'Данияр Демо', by: 'Руководитель', cancelled: false }];
+  const users = [{ phone: '77000000001', name: 'Руководитель Демо', pin: '1111', role: 'admin', objects: [] }, { phone: '77000000002', name: 'Прораб Демо', pin: '2222', role: 'foreman', objects: ['mega'] }, { phone: '77000000003', name: 'Снабжение Демо', pin: '3333', role: 'supply', objects: ['mega'] }];
+  const acc = token => users.find(u => u.phone === token);
+  const pub = u => ({ name: u.name, phone: u.phone, role: u.role, objects: u.objects.slice(), hasPin: !!u.pin });
+  const journal = [];
+  let who = users[0];
+  const stamp = () => { const d = new Date(); return t + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+  const get = r => staff.find(p => p.calRow === r);
+  const objects = [{ id: 'mega', name: 'IQOS Мега', address: 'ТРЦ MEGA Alma-Ata, ул. Розыбакиева, 247А' }, { id: 'demo2', name: 'Демо-объект 2', address: 'выдуманный адрес' }];
+  const hidden = {}, removed = {};
+  let cur = 'mega';
+  const first = { staff: staff.slice(), mats: mats.slice(), history: history.slice() };
+  const second = { staff: [mk(6, 'Арман', 'Подсобный рабочий', 15000, [[0,1]], { requisites: req('Арман Демо') })], mats: [], history: [] };
+  const boxes = { mega: first, demo2: second };
+  const use = pin => {
+    const [token, obj] = pin.split('\n');
+    const id = obj || 'mega';
+    if (id !== cur) {
+      boxes[cur] = { staff: staff.slice(), mats: mats.slice(), history: history.slice() };
+      staff.splice(0, staff.length, ...boxes[id].staff); mats.splice(0, mats.length, ...boxes[id].mats); history.splice(0, history.length, ...boxes[id].history);
+      cur = id;
+    }
+    return token;
+  };
+  const common = () => {
+    const map = new Map();
+    Object.keys(boxes).forEach(id => (id === cur ? staff : boxes[id].staff).forEach(p => map.set(p.fio, { fio: p.fio, role: p.role, removed: !!removed[p.fio] })));
+    return [...map.values()];
+  };
+  let seq = 1;
+  const photos = {};
+  const api = {
+    register(f) {
+      if (acc(f.phone)) return { ok: false, error: 'Этот номер уже зарегистрирован. Войдите по ПИН-коду от руководителя.' };
+      users.push({ phone: f.phone, name: f.first.trim() + ' ' + f.last.trim(), pin: '', role: 'foreman', objects: [] });
+      return { ok: true };
+    },
+    login: (phone, pin) => acc(phone) && acc(phone).pin && acc(phone).pin === pin ? { ok: true, token: phone } : { ok: false, error: 'Неверный номер или ПИН-код' },
+    whoami: token => ({ ok: true, found: !!acc(token.split('\n')[0]), name: acc(token.split('\n')[0]) ? acc(token.split('\n')[0]).name : '', noAdmin: false }),
+    setAccess(pin, phone, ids, code, role) { acc(phone).objects = ids; if (code) acc(phone).pin = code; if (role) acc(phone).role = role; return { ok: true }; },
+    createObject(pin, name, address) {
+      name = String(name || '').trim().replace(/\s+/g, ' ');
+      if (name.length < 2) return { ok: false, error: 'Введите название объекта' };
+      if (objects.some(o => o.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: 'Объект с таким названием уже есть' };
+      const id = 'o' + Date.now().toString(36);
+      objects.push({ id, name, address: String(address || '').trim() });
+      boxes[id] = { staff: [], mats: [], history: [] };
+      return { ok: true, id, url: '' };
+    },
+    deleteAccount(pin, phone) { users.splice(users.indexOf(acc(phone)), 1); return { ok: true }; },
+    getAppData(pin, date) {
+      const res = api.getAppData_(pin, date);
+      if (res.ok && res.user.role === 'supply') Object.assign(res, { workers: [], common: [], people: [], accounts: [], dayLog: [], journal: [], history: [], marked: {}, lastDay: null, reports: {} });
+      return res;
+    },
+    getAppData_(pin, date) {
+      const me = acc(pin);
+      if (!me || (me.role !== 'admin' && !me.objects.includes(cur))) return { ok: false, error: 'Нет доступа', denied: true };
+      const admin = me.role === 'admin', marked = {};
+      who = me;
+      staff.forEach(p => Object.entries(p.marks).forEach(([d, v]) => { if (v.q) marked[d] = (marked[d] || 0) + 1; }));
+      const prev = Object.keys(marked).filter(d => d < date).sort().pop();
+      let lastDay = null;
+      if (prev) { const values = {}; staff.forEach(p => { if (p.marks[prev] && p.marks[prev].q) values[p.calRow] = 1; }); lastDay = { date: prev, values }; }
+      const workers = staff.map(p => {
+        const other = Object.keys(boxes).filter(id => id !== cur).flatMap(id => boxes[id].staff.filter(x => x.fio === p.fio && x.marks[date] && x.marks[date].q)
+          .map(x => ({ q: x.marks[date].q, object: admin || acc(pin).objects.includes(id) ? objects.find(o => o.id === id).name : '' })));
+        const base = { elsewhere: other, hidden: !!(removed[p.fio] || hidden[cur + p.fio]), calRow: p.calRow, fio: p.fio, role: p.role, day: Object.assign({ q: 0, paid: false, other: '' }, p.marks[date]), minor: false,
+          mark: journal.find(e => e.action === 'Смена' && e.date === date && e.target === p.fio) || null };
+        if (!admin) return base;
+        return Object.assign(base, { hasTab: true, rate: p.rate, advance: p.advance, overtime: p.overtime, note: p.note, requisites: p.requisites,
+          shifts: Object.keys(p.marks).sort().filter(d => p.marks[d].q).map(d => ({ date: d, q: p.marks[d].q, paid: p.marks[d].paid })),
+          unpaid: Object.keys(p.marks).sort().filter(d => p.marks[d].q && !p.marks[d].paid).map(d => ({ date: d, q: p.marks[d].q })) });
+      });
+      const visible = workers.filter(w => !w.hidden).map(w => w.fio);
+      const reports = {};
+      objects.forEach(o => { reports[o.id] = (o.id === cur ? staff : boxes[o.id].staff).filter(p => p.marks[date] && p.marks[date].q).length; });
+      return { ok: true, reports, user: pub(acc(pin)), date, hours: 8, object: objects.find(o => o.id === cur), objects: admin ? objects : objects.filter(o => acc(pin).objects.includes(o.id)), accounts: admin ? users.map(pub) : [],
+        common: common().filter(p => !p.removed && !visible.includes(p.fio)), people: admin ? common() : [], dateInCalendar: true, marked, lastDay, workers,
+        materials: mats.map(x => Object.assign({}, x)), history: admin ? history.map(x => Object.assign({}, x)) : [], dayLog: journal.filter(e => e.action === 'Смена' && e.date === date), journal: admin ? journal.slice(0, 60) : [] };
+    },
+    saveDay(pin, date, changes) { changes.forEach(c => { get(c.calRow).marks[date] = { q: c.to, paid: false };
+      journal.unshift({ at: stamp(), by: acc(pin).name, action: 'Смена', date, target: c.fio, from: c.from, to: c.to }); }); return { ok: true, saved: changes.length, conflicts: [] }; },
+    addWorker(pin, p) {
+      const had = staff.find(x => x.fio.toLowerCase() === p.fio.trim().toLowerCase());
+      if (had) {
+        if (!removed[had.fio] && !hidden[cur + had.fio]) return { ok: false, error: 'Этот человек уже на объекте' };
+        delete removed[had.fio]; delete hidden[cur + had.fio]; if (p.rate) had.rate = p.rate;
+        return { ok: true, calRow: had.calRow };
+      }
+      delete removed[p.fio.trim()];
+      const calRow = staff.length ? staff[staff.length - 1].calRow + 1 : 6;
+      staff.push(mk(calRow, p.fio.trim(), p.role, p.rate, []));
+      return { ok: true, calRow };
+    },
+    removeWorker(pin, fio, all) { if (all) removed[fio] = true; else hidden[cur + fio] = true; return { ok: true }; },
+    updateRate(pin, calRow, fio, rate) { get(calRow).rate = rate; return { ok: true }; },
+    pay(pin, entries) {
+      const ids = entries.map(e => {
+        const p = get(e.calRow), base = e.days.reduce((a, d) => a + d.q, 0) * p.rate;
+        const overtime = p.overtime, advance = Math.min(p.advance, base + overtime), delta = (e.extra && e.extra.delta) || 0;
+        e.days.forEach(d => p.marks[d.date].paid = true);
+        p.advance -= advance; p.overtime = 0;
+        const id = 'D' + seq++;
+        history.unshift({ id, date: t, fio: p.fio, calRow: p.calRow, days: e.days, rate: p.rate, base, advance, overtime, amount: base + overtime - advance + delta, adjust: delta, reason: (e.extra && e.extra.reason) || '', receiver: p.requisites.split('\n')[0], by: 'Руководитель', cancelled: false });
+        return id;
+      });
+      return { ok: true, ids };
+    },
+    cancelPayments(pin, ids) {
+      let count = 0;
+      history.filter(h => ids.includes(h.id) && !h.cancelled).forEach(h => {
+        const p = h.calRow ? get(h.calRow) : staff.find(x => x.fio === h.fio);
+        h.days.forEach(d => p.marks[d.date] = { q: d.q, paid: false });
+        p.advance += h.advance; p.overtime += h.overtime; h.cancelled = true; count++;
+      });
+      return { ok: true, count, skipped: 0 };
+    },
+    receiveMaterials(pin, items) {
+      items.forEach(it => { const x = mats.find(v => v.row === it.row); if (it.comment) x.comment = (x.comment ? x.comment + ' · ' : '') + 'принято: ' + it.comment; x.onSite += it.qty; x.status = x.onSite >= x.ordered ? 'На объекте' : 'Частично'; });
+      return { ok: true, count: items.length };
+    },
+    addRequest(pin, date, items, sendOn) {
+      const later = sendOn && sendOn > t ? sendOn : '';
+      items.forEach(it => {
+        const row = 100 + mats.length;
+        if (it.photo) photos[row] = it.photo;
+        mats.push({ row, date, name: it.name, unit: it.unit, planned: 0, ordered: it.qty, onSite: 0, link: it.link || '', photo: !!it.photo, sendOn: later,
+          status: later ? 'Отложена' : /не отправлять|до востребования/i.test(it.comment) ? 'До востребования' : 'Заказано', comment: it.comment });
+      });
+      return { ok: true, count: items.length, later };
+    },
+    getPhoto(pin, row) { return photos[row] ? { ok: true, data: photos[row] } : { ok: false, error: 'Фото нет' }; },
+    monthSummary(pin, month) {
+      return { ok: true, month, objects: objects.map(o => {
+        const st = o.id === cur ? staff : boxes[o.id].staff, ms = o.id === cur ? mats : boxes[o.id].mats;
+        let shifts = 0, accrued = 0, due = 0, people = 0;
+        st.forEach(p => { let q = 0; Object.entries(p.marks).forEach(([d, x]) => { if (d.startsWith(month) && x.q) { q += x.q; accrued += x.q * p.rate; if (!x.paid) due += x.q * p.rate; } }); if (q) people++; shifts += q; });
+        return { id: o.id, name: o.name, address: o.address, people, shifts, accrued, due, waiting: ms.filter(m => m.status !== 'На объекте' && m.status !== 'Отложена').length, deferred: ms.filter(m => m.status === 'Отложена').length, reported: st.some(p => p.marks[t] && p.marks[t].q) };
+      }) };
+    },
+    summary(pin, date) {
+      return { ok: true, objects: objects.map(o => {
+        const st = o.id === cur ? staff : boxes[o.id].staff, ms = o.id === cur ? mats : boxes[o.id].mats;
+        const people = st.filter(p => p.marks[date] && p.marks[date].q).length;
+        return { id: o.id, name: o.name, address: o.address, people, reported: people > 0, waiting: ms.filter(m => m.status !== 'На объекте' && m.status !== 'Отложена').length, deferred: ms.filter(m => m.status === 'Отложена').length, ok: true };
+      }) };
+    }
+  };
+  // все функции, кроме входа, получают «пропуск + объект»
+  const out = {};
+  Object.keys(api).forEach(k => out[k] = ['register', 'login', 'whoami'].includes(k) ? api[k] : (pin, ...a) => api[k](use(pin), ...a));
+  return out;
+})();
+
+render();
+if (S.pin) {
+  const c = store.get('iqos_cache', null);
+  if (c && c.pin === S.pin && c.data && c.data.user && c.date === S.date && c.obj === S.obj) {
+    S.data = c.data; setUser(c.data.user); render();
+  }
+  runQueue();
+  load();
+}
+</script>
+</body>
+</html>
