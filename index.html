@@ -354,7 +354,9 @@ const people = n => n + ' ' + plural(n, 'человек', 'человека', '�
 const HOURS = () => (S.data && S.data.hours) || 8;
 const hoursText = q => fmt(Math.round(q * HOURS() * 4) / 4) + ' ч';
 const dmy = s => s ? short(s) + '.' + s.slice(2,4) : 'без даты';
-const KEEP = { iqos_token: 1, iqos_phone: 1, iqos_obj: 1 };
+const KEEP = { iqos_phone: 1, iqos_obj: 1 };
+try { document.cookie = 'iqos_token=;max-age=0;path=/;SameSite=None;Secure'; } catch (e) { /* ничего */ }
+let storeWarned = false;
 const cookieGet = k => { const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; };
 const cookieSet = (k, v) => { try { document.cookie = k + '=' + encodeURIComponent(v) + ';max-age=31536000;path=/;SameSite=None;Secure'; } catch (e) {} };
 const store = {
@@ -364,8 +366,13 @@ const store = {
     return d;
   },
   set(k, v) {
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    let ok = true;
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {
+      ok = false;
+      if (!storeWarned) { storeWarned = true; setTimeout(() => toast('Память телефона недоступна. Не закрывайте приложение, пока идёт запись в таблицу.'), 0); }
+    }
     if (KEEP[k]) cookieSet(k, JSON.stringify(v));
+    return ok;
   }
 };
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
@@ -400,24 +407,29 @@ const find = row => S.data.workers.find(x => x.calRow === row);
 
 /* ---------- связь с таблицей ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function rawCall(name, args, obj) {
+const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+const MUT = { saveDay: 1, addWorker: 1, removeWorker: 1, updateRate: 1, receiveMaterials: 1, addRequest: 1, pay: 1, cancelPayments: 1, createObject: 1, setAccess: 1, deleteAccount: 1 };
+function renewToken(t) { if (t && typeof t === 'string' && S.pin && t !== S.pin) { S.pin = t; store.set('iqos_token', t); } }
+function rawCall(name, args, obj, op) {
   const a = args.slice();
+  const sent = a[0];
   if (a.length && typeof a[0] === 'string' && obj) a[0] = a[0] + '\n' + obj;
+  let p;
   if (IS_WEB) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
-    return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: name, args: a }), signal: ctl.signal })
+    p = fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: name, args: a, op: op || undefined }), signal: ctl.signal })
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(j => { if (j && j.exception) throw new Error(j.error); return j; })
       .finally(() => clearTimeout(timer));
-  }
-  return IS_GAS
+  } else p = IS_GAS
     ? new Promise((ok, fail) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[name](...a))
     : new Promise(ok => setTimeout(() => ok(DEMO[name](...a)), 120));
+  return p.then(j => { if (j && j.token && sent === S.pin) renewToken(j.token); return j; });
 }
 function api(name, ...args) {
   S.loading++; $('busy').classList.remove('hidden');
   const done = () => { if (--S.loading === 0) $('busy').classList.add('hidden'); };
-  return rawCall(name, args, args.length && args[0] === S.pin ? S.obj : '').then(
+  return rawCall(name, args, args.length && args[0] === S.pin ? S.obj : '', MUT[name] ? newId() : undefined).then(
     r => { done(); if (!r.ok && !(r.denied && name === 'getAppData')) toast(r.error); return r; },
     e => { done(); toast('Нет связи с таблицей. Проверьте интернет и повторите.'); return { ok: false, error: String(e) }; }
   );
@@ -426,20 +438,34 @@ function api(name, ...args) {
 const apiQuiet = (name, ...args) => rawCall(name, args, args.length && args[0] === S.pin ? S.obj : '').catch(e => ({ ok: false, error: String(e) }));
 
 /* ---------- очередь записи: экран обновляется сразу, таблица — в фоне ---------- */
-const Q = { items: store.get('iqos_outbox', []), running: false, err: false, done: false };
-const qSave = () => store.set('iqos_outbox', Q.items);
+const Q = { items: store.get('iqos_outbox', []), failed: store.get('iqos_failed', []), running: false, err: false, done: false, hold: false };
+const qSave = () => { store.set('iqos_outbox', Q.items); store.set('iqos_failed', Q.failed); };
 let syncTimer = 0;
 function syncView() {
   const el = $('sync'); if (!el) return;
   clearTimeout(syncTimer);
-  const n = Q.items.length;
-  if (n) { el.className = 'sync' + (Q.err ? ' bad' : ''); el.textContent = Q.err ? 'Нет связи. Сохранено в телефоне, отправлю позже (' + n + ')' : 'Записываю в таблицу… ' + n; }
+  const n = Q.items.length, f = Q.failed.length;
+  if (f) { el.className = 'sync bad'; el.textContent = 'Не записано в таблицу: ' + f + '. Нажмите, чтобы разобраться'; }
+  else if (n && Q.hold) { el.className = 'sync bad'; el.textContent = 'Войдите снова, чтобы отправить сохранённое (' + n + ')'; }
+  else if (n) { el.className = 'sync' + (Q.err ? ' bad' : ''); el.textContent = Q.err ? 'Нет связи. Сохранено в телефоне, отправлю позже (' + n + ')' : 'Записываю в таблицу… ' + n; }
   else if (Q.done) { Q.done = false; el.className = 'sync ok'; el.textContent = '✓ Всё записано в таблицу'; syncTimer = setTimeout(() => { el.className = 'sync hidden'; }, 1800); }
   else el.className = 'sync hidden';
 }
 function enqueue(name, args, meta) {
-  Q.items.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), pin: S.pin, obj: S.obj, name, args, meta: meta || null, tries: 0 });
+  Q.items.push({ id: newId(), phone: phoneDigits(S.phone), obj: S.obj, name, args, meta: meta || null, tries: 0 });
   qSave(); syncView(); runQueue();
+}
+const opTitle = op => ({ saveDay: 'смены', addWorker: 'новый человек', removeWorker: 'удаление человека', updateRate: 'ставка', receiveMaterials: 'приёмка материалов', addRequest: 'заявка на материалы' }[op.name] || op.name);
+function pillTap() {
+  if (!Q.failed.length) return;
+  const list = Q.failed.map(x => opTitle(x.op) + (x.error ? ' (' + x.error + ')' : '')).join('\n');
+  if (confirm('Не записалось в таблицу:\n' + list + '\n\nОК: отправить ещё раз.\nОтмена: другие варианты.')) {
+    Q.failed.forEach(x => { x.op.id = newId(); x.op.tries = 0; Q.items.push(x.op); });
+    Q.failed = []; qSave(); syncView(); runQueue();
+  } else if (confirm('Удалить эти изменения без записи? Их не будет в таблице.')) {
+    Q.failed.forEach(x => { if (x.op.meta && x.op.meta.temp) forgetRow(x.op.meta.temp); });
+    Q.failed = []; qSave(); syncView(); load();
+  }
 }
 // у записанного на сервере человека настоящий номер строки: подменяем временный номер везде
 function remapRow(temp, real) {
@@ -454,6 +480,7 @@ function remapRow(temp, real) {
 }
 function forgetRow(temp) {
   Object.keys(S.drafts).forEach(d => { delete S.drafts[d][temp]; if (!Object.keys(S.drafts[d]).length) delete S.drafts[d]; });
+  if (S.data) S.data.workers = S.data.workers.filter(w => w.calRow !== temp);
   saveDrafts();
   Q.items.forEach(op => { if (op.name === 'saveDay') op.args[1] = op.args[1].filter(ch => ch.calRow !== temp); });
   Q.items = Q.items.filter(op => !(op.name === 'saveDay' && !op.args[1].length) && !(op.name === 'updateRate' && op.args[0] === temp));
@@ -463,32 +490,51 @@ async function runQueue() {
   Q.running = true;
   while (Q.items.length) {
     const op = Q.items[0];
+    // изменения принадлежат номеру телефона, а не пропуску: после повторного входа тем же номером они уйдут
+    if (!S.pin || op.phone !== phoneDigits(S.phone)) { Q.hold = true; break; }
+    Q.hold = false;
     let res = null;
-    try { res = await rawCall(op.name, [op.pin, ...op.args], op.obj); Q.err = false; }
+    try { res = await rawCall(op.name, [S.pin, ...op.args], op.obj, op.id); Q.err = false; }
     catch (e) {
-      if (navigator.onLine === false) { Q.err = true; syncView(); await sleep(3000); continue; }
+      Q.err = true; syncView();
+      if (navigator.onLine === false) { await sleep(3000); continue; }
       op.tries++;
-      if (op.tries < 4) { Q.err = true; syncView(); await sleep(2000 * op.tries); continue; }
-      Q.err = false; toast('Не удалось записать в таблицу: ' + String(e && e.message || e).slice(0, 120));
-      if (op.meta && op.meta.temp) forgetRow(op.meta.temp);
-      Q.items.shift(); qSave(); syncView(); continue;
+      if (op.tries >= 8) { Q.failed.push({ op, error: String(e && e.message || e).slice(0, 60) }); Q.items.shift(); qSave(); Q.err = false; syncView(); continue; }
+      await sleep(Math.min(30000, 2000 * op.tries)); continue;
     }
     Q.err = false;
     if (res && res.ok) {
       if (op.name === 'addWorker' && op.meta && op.meta.temp) remapRow(op.meta.temp, res.calRow);
       if (op.name === 'saveDay' && res.conflicts && res.conflicts.length) toast('Не записано, в таблице уже другое значение: ' + res.conflicts.join(', '));
       if (op.name === 'receiveMaterials' && res.count < op.args[0].length) toast('Часть строк в таблице изменилась, обновил данные');
+    } else if (res && res.denied) {
+      Q.hold = true; break;
     } else {
+      Q.failed.push({ op, error: String((res && res.error) || 'Сервер отказал').slice(0, 80) });
       toast((res && res.error) || 'Не записалось');
-      if (op.meta && op.meta.temp) forgetRow(op.meta.temp);
     }
-    Q.items.shift(); qSave(); Q.done = true; syncView();
+    Q.items.shift(); qSave(); Q.done = !Q.failed.length; syncView();
   }
   Q.running = false;
   syncView();
-  softLoad();
+  if (!Q.hold) softLoad();
 }
-async function drain() { for (let i = 0; i < 80 && (Q.running || Q.items.length); i++) await sleep(250); }
+async function drain(ms) {
+  const end = Date.now() + (ms || 20000);
+  while ((Q.running || Q.items.length) && !Q.hold && Date.now() < end) await sleep(250);
+  return !Q.running && !Q.items.length;
+}
+// несохранённые на сервере смены поверх свежих данных, чтобы они не «откатывались» на экране
+function overlayPending(D) {
+  Q.items.forEach(op => {
+    if (op.name !== 'saveDay' || op.obj !== (D.object && D.object.id)) return;
+    const date = op.args[0];
+    op.args[1].forEach(ch => {
+      setCell(date, ch.calRow, ch.to, false);
+      if (D.date === date) { const w = D.workers.find(x => x.calRow === ch.calRow); if (w) w.day = { q: ch.to, paid: false, other: '' }; }
+    });
+  });
+}
 // тихое обновление данных с сервера (без полоски загрузки)
 async function softLoad() {
   if (!S.pin || S.waiting || !S.data || Q.running || Q.items.length || S.busy || S.saving) return;
@@ -498,10 +544,11 @@ async function softLoad() {
 function saveCache() {
   if (!S.data || S.data.partial === undefined && !S.data.object) return;
   try {
-    const old = store.get('iqos_cache3', null), c = old && old.pin === S.pin ? old : { pin: S.pin, objs: {}, last: '' };
+    const ph = phoneDigits(S.phone);
+    const old = store.get('iqos_cache3', null), c = old && old.phone === ph ? old : { phone: ph, objs: {}, last: '' };
     const txt = JSON.stringify(S.data);
     if (txt.length < 700000) c.objs[S.data.object.id] = JSON.parse(txt);
-    c.last = S.data.object.id;
+    c.last = S.data.object.id; c.at = Date.now();
     localStorage.setItem('iqos_cache3', JSON.stringify(c));
   } catch (e) { /* не страшно */ }
 }
@@ -534,10 +581,12 @@ function setCell(date, row, q, paid) {
 function stampText() {
   if (!S.data) return '';
   const ms = S.lastMs ? ' · сервер ' + (S.lastMs / 1000).toFixed(1).replace('.', ',') + ' с' : '';
-  return S.fetching ? 'Обновляю данные…' : S.lastAt ? 'Обновлено в ' + S.lastAt + ms : '';
+  return S.data.unknownDay === S.date ? 'Загружаю этот день…' : S.fetching ? 'Обновляю данные…' : S.lastAt ? 'Обновлено в ' + S.lastAt + ms : '';
 }
-async function loadExtras(date) {
+async function loadExtras(date, seq) {
+  const obj0 = S.obj;
   const res = await apiQuiet('getExtras', S.pin, date);
+  if (seq !== S.seq || S.obj !== obj0) return;
   S.fetching = false;
   if (!res.ok || !S.data || S.date !== date || S.data.date !== date) { render(); return; }
   const D = S.data;
@@ -549,18 +598,27 @@ async function loadExtras(date) {
   if (!S.sheet) render();
 }
 window.addEventListener('online', () => { Q.err = false; runQueue(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); softLoad(); } });
-setInterval(() => { if (!document.hidden) softLoad(); }, 60000);
+let lastVer = '', lastPing = 0;
+async function pingCheck() {
+  if (!S.pin || S.waiting || !S.data || document.hidden) return;
+  lastPing = Date.now();
+  const r = await apiQuiet('ping', S.pin);
+  if (!r || !r.ok) return;
+  if (r.ver !== lastVer) { lastVer = r.ver; softLoad(); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); if (Date.now() - lastPing > 60000) pingCheck(); } });
+setInterval(pingCheck, 300000);
 
-const draftsKey = () => 'iqos_drafts_' + (S.user ? S.user.name : '') + '_' + S.obj;
+const draftsKey = () => 'iqos_drafts_' + phoneDigits(S.phone) + '_' + S.obj;
+const oldDraftsKey = () => 'iqos_drafts_' + (S.user ? S.user.name : '') + '_' + S.obj;
 const saveDrafts = () => store.set(draftsKey(), S.drafts);
 function setUser(user) {
   const changed = !S.user || S.user.name !== user.name;
   S.user = user;
-  if (changed) S.drafts = store.get(draftsKey(), {});
+  if (changed) S.drafts = store.get(draftsKey(), null) || store.get(oldDraftsKey(), {});
 }
 async function load() {
-  if (Q.running || Q.items.length) await drain();
+  if (Q.running || Q.items.length) await drain(5000);
   const seq = ++S.seq;
   const date = S.date;
   const quiet = !!S.data;
@@ -586,16 +644,21 @@ async function load() {
   }
   setUser(res.user);
   S.data = res;
+  if (Q.items.length) overlayPending(res);
   S.fastMs = res.ms ? res.ms.total : 0; S.lastMs = S.fastMs;
   const d = new Date(); S.lastAt = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   saveCache();
   render();
   if (S.tab === 'sum') loadSum();
-  loadExtras(date);
+  loadExtras(date, seq);
 }
+let gotoTimer = 0;
 function gotoDate(d) {
   S.date = d;
-  if (S.data && applyDay(d)) { render(); load(); } else { render(); load(); }
+  if (S.data && !applyDay(d)) { applyDay(d, true); S.data.unknownDay = d; S.fetching = true; }
+  render();
+  clearTimeout(gotoTimer);
+  gotoTimer = setTimeout(load, 350);
 }
 async function loadSum() {
   const res = await api('summary', S.pin, S.date);
@@ -612,7 +675,7 @@ function phoneDigits(raw) {
 const phoneText = p => /^7\d{10}$/.test(p) ? '+7 ' + p.slice(1, 4) + ' ' + p.slice(4, 7) + ' ' + p.slice(7, 9) + ' ' + p.slice(9) : '+' + p;
 function go(step) { S.step = step; S.typed = ''; render(); window.scrollTo(0, 0); }
 function logout() {
-  closeSheet(); S.seq++; S.user = null; S.data = null; S.waiting = null; S.pin = ''; S.drafts = {}; S.skip.clear(); S.adj = {}; S.recv = new Set(); S.mat = 'home';
+  closeSheet(); clearTimeout(gotoTimer); lastVer = ''; S.seq++; S.user = null; S.data = null; S.waiting = null; S.pin = ''; S.drafts = {}; S.skip.clear(); S.adj = {}; S.recv = new Set(); S.mat = 'home';
   store.set('iqos_token', '');
   try { localStorage.removeItem('iqos_cache'); localStorage.removeItem('iqos_cache3'); } catch (e) { /* ничего */ }
   go(S.phone ? 'pin' : 'login');
@@ -644,7 +707,7 @@ async function sendRequest() {
   S.phone = phone; store.set('iqos_phone', phone);
   S.form = { first: '', last: '', phone: '' };
   go('pin');
-  toast('Заявка отправлена руководителю');
+  toast(res.message || 'Заявка отправлена руководителю');
 }
 function switchObject(id) {
   closeSheet();
@@ -655,9 +718,9 @@ function switchObject(id) {
 function key(k) {
   if (S.step !== 'pin' || S.busy) return;
   if (k === 'del') S.typed = S.typed.slice(0, -1);
-  else if (S.typed.length < 4) S.typed += k;
+  else if (S.typed.length < 6) S.typed += k;
   render();
-  if (S.typed.length === 4) enter(S.typed);
+  if (S.typed.length === 6) enter(S.typed);
 }
 const input = (id, label, value, attrs) => '<label class="lbl" for="' + id + '">' + label + '</label><input class="field" id="' + id + '" value="' + esc(value) + '" ' + attrs + '>';
 function loginView() {
@@ -671,10 +734,10 @@ function loginView() {
     input('rPhone', 'Телефон', S.form.phone, 'type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00"') +
     '<button class="wide primary" type="submit">Отправить заявку</button></form><button class="wide plain" data-act="go" data-v="login">У меня уже есть аккаунт</button></div>';
   const keys = ['1','2','3','4','5','6','7','8','9','','0','del'].map(k =>
-    k === '' ? '<button class="blank" disabled></button>' :
+    k === '' ? '<button data-act="pinGo" aria-label="Войти"' + (S.typed.length < 4 ? ' disabled' : '') + '>✓</button>' :
     '<button data-act="key" data-v="' + k + '" aria-label="' + (k === 'del' ? 'Стереть' : k) + '">' + (k === 'del' ? '⌫' : k) + '</button>').join('');
   return '<div class="login"><h1 class="pin-title">Введите ПИН-код</h1><p class="sub">' + phoneText(S.phone) + '<br>ПИН-код присылает руководитель</p>' +
-    '<div class="dots">' + [0,1,2,3].map(i => '<i class="' + (i < S.typed.length ? 'on' : '') + '"></i>').join('') + '</div>' +
+    '<div class="dots">' + [0,1,2,3,4,5].map(i => '<i class="' + (i < S.typed.length ? 'on' : '') + '"></i>').join('') + '</div>' +
     '<div class="keys">' + keys + '</div><button class="wide plain" style="margin-top:16px" data-act="otherPhone">Другой номер</button>' + demo + '</div>';
 }
 function waitingView() {
@@ -990,6 +1053,11 @@ function paySheetText() {
 }
 
 async function doPay() {
+  if (Q.items.length || Q.running) {
+    toast('Дожидаюсь записи смен в таблицу…');
+    await drain(30000);
+  }
+  if (Q.items.length || Q.failed.length) return toast('Не все смены записаны в таблицу. Оплата отложена, проверьте связь.');
   const paidRows = S.sheet.workers.map(w => w.calRow);
   const entries = S.sheet.workers.map(w => { const c = calc(w); return { calRow: w.calRow, fio: w.fio, days: c.days, adjust: true, expect: c.amount, extra: { delta: c.delta, reason: c.reason } }; });
   closeSheet();
@@ -1350,7 +1418,7 @@ function renderSheet() {
       '<div class="group-title">Какие объекты видит</div><div class="list">' +
       S.data.objects.map(o => '<button class="row" data-act="grant" data-v="' + esc(o.id) + '" aria-pressed="' + s.pick.has(o.id) + '"><span class="box"><i>' + (s.pick.has(o.id) ? icon('tick') : '') + '</i></span><span class="grow">' + esc(o.name) + '</span></button>').join('') +
       '</div><div class="group-title">' + (a.hasPin ? 'Новый ПИН-код' : 'ПИН-код для входа') + '</div>' +
-      '<input class="field num" id="aPin" inputmode="numeric" maxlength="4" autocomplete="off" value="' + esc(s.code) + '" placeholder="' + (a.hasPin ? 'пусто — оставить прежний' : '4 цифры') + '">' +
+      '<input class="field num" id="aPin" inputmode="numeric" maxlength="6" autocomplete="off" value="' + esc(s.code) + '" placeholder="' + (a.hasPin ? 'пусто — оставить прежний' : '6 цифр') + '">' +
       '<button class="wide primary" data-act="saveAccess">' + (a.hasPin ? 'Сохранить' : 'Назначить ПИН и открыть доступ') + '</button>' +
       '<button class="wide danger" data-act="deleteAccount">' + (s.sure ? 'Нажмите ещё раз, чтобы удалить' : 'Удалить аккаунт') + '</button>' +
       '<p class="hint" style="margin-top:10px">Прораб видит смены и материалы, без денег. Перед открытием доступа проверьте, что номер действительно его.</p>';
@@ -1414,7 +1482,7 @@ function reportState(id) {
   return draftN ? 'draft' : reportCount(id) ? 'done' : 'none';
 }
 const waitingAccounts = () => S.data.accounts.filter(a => a.role !== 'admin' && (!a.hasPin || !a.objects.length));
-const randomPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+const randomPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 const pinMessage = s => s.name + ', ваш ПИН-код для входа в «FDG Объекты»: ' + s.code + '\nВход по номеру ' + phoneText(s.phone) + (IS_GAS && S.data.appUrl ? '\n' + S.data.appUrl : '');
 function head(title, sub, extra) {
   const n = waitingAccounts().length;
@@ -1564,7 +1632,8 @@ function gridMatsView() {
 }
 function gridRefresh() { const b = $('gbody'); if (b) b.innerHTML = gridBody(); }
 function gridCsv() {
-  const line = a => a.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';');
+  const cell = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t) && !/^-?[\d\s]+([.,]\d+)?$/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const line = a => a.map(cell).join(';');
   const n = v => String(v).replace('.', ',');
   const days = gridDays(), out = []; let name = 'FDG ' + gridMonth();
   if (S.gv === 'mats') {
@@ -1676,10 +1745,12 @@ function render() {
   dock.innerHTML = bar ? '<div>' + bar + '</div>' : '';
 }
 
-const val = id => Number(String($(id).value).replace(/\s/g, '').replace(',', '.'));
+const val = id => Number(String($(id).value).replace(/[\s\u00a0]/g, '').replace(',', '.'));
+const parseNum = v => { const n = Number(String(v == null ? '' : v).replace(/[\s\u00a0]/g, '').replace(',', '.')); return isFinite(n) && n >= 0 && n < 1e8 ? n : NaN; };
 
 const ACT = {
   key: el => key(el.dataset.v),
+  pinGo: () => { if (S.step === 'pin' && !S.busy && S.typed.length >= 4) enter(S.typed); },
   gcell: el => {
     if (S.gSkipClick) return;
     if (S.gsel) { S.gsel = null; }
@@ -1744,7 +1815,9 @@ const ACT = {
     const form = S.sheet;
     const fio = form.fio.trim().replace(/\s+/g, ' ');
     if (fio.length < 2) return toast('Введите имя');
-    const rate = isAdmin() ? Number(String(form.rate).replace(/\s/g, '')) || 0 : 0;
+    const rateN = isAdmin() ? parseNum(form.rate) : 0;
+    if (isAdmin() && isNaN(rateN)) return toast('Ставка должна быть числом');
+    const rate = rateN || 0;
     const same = S.data.workers.find(x => x.fio.trim().toLowerCase() === fio.toLowerCase());
     if (same && !same.hidden) return toast('Этот человек уже на объекте');
     let w = same, meta = null;
@@ -1879,7 +1952,11 @@ const ACT = {
   },
   me: () => openSheet('me'),
   reload: () => { closeSheet(); load(); },
-  logout: logout,
+  logout: () => {
+    const n = Q.items.length + Q.failed.length;
+    if (n && !confirm('Не все изменения записаны в таблицу (' + n + '). Они останутся в телефоне и уйдут после входа под этим же номером. Выйти?')) return;
+    logout();
+  },
   go: el => go(el.dataset.v),
   otherPhone: () => { S.phone = ''; store.set('iqos_phone', ''); go('login'); },
   accounts: () => openSheet('accounts'),
@@ -1907,7 +1984,7 @@ const ACT = {
   saveAccess: async () => {
     const { phone, pick, code, role } = S.sheet;
     const a = S.data.accounts.find(x => x.phone === phone);
-    if (code && !/^\d{4}$/.test(code)) return toast('ПИН-код — это 4 цифры');
+    if (code && !/^\d{6}$/.test(code)) return toast('ПИН-код — это 6 цифр');
     if (!a.hasPin && (!code || !pick.size)) return toast('Выберите объект и назначьте ПИН-код');
     closeSheet();
     const res = await api('setAccess', S.pin, phone, [...pick], code, role);
@@ -2157,6 +2234,7 @@ const DEMO = (() => {
       return { ok: true, count: items.length, later };
     },
     getPhoto(pin, row) { return photos[row] ? { ok: true, data: photos[row] } : { ok: false, error: 'Фото нет' }; },
+    ping(pin) { return { ok: true, ver: 'demo' }; },
     monthSummary(pin, month) {
       return { ok: true, month, objects: objects.map(o => {
         const st = o.id === cur ? staff : boxes[o.id].staff, ms = o.id === cur ? mats : boxes[o.id].mats;
@@ -2182,7 +2260,8 @@ const DEMO = (() => {
 render();
 if (S.pin) {
   const c = store.get('iqos_cache3', null);
-  const d = c && c.pin === S.pin && c.objs ? c.objs[S.obj] || c.objs[c.last] : null;
+  const fresh = c && c.phone === phoneDigits(S.phone) && c.at && Date.now() - c.at < 8 * 86400000;
+  const d = fresh && c.objs ? c.objs[S.obj] || c.objs[c.last] : null;
   if (d && d.user && d.object) {
     S.data = d; S.obj = d.object.id; setUser(d.user);
     applyDay(S.date, true);
@@ -2191,6 +2270,7 @@ if (S.pin) {
   runQueue();
   load();
 }
+$('sync').addEventListener('click', pillTap);
 </script>
 </body>
 </html>
