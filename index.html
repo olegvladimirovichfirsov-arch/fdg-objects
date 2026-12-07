@@ -334,7 +334,7 @@ const IS_GAS = typeof google !== 'undefined' && !!(google.script && google.scrip
 // Адрес сервера (Apps Script). Если приложение открыто на своём адресе, оно обращается к нему.
 const API_OLD = 'https://script.google.com/macros/s/AKfycbzmP_MACHrHro3A_y4oYaGYocSiqKiRUq5A8JCXuRjixpjNY-jwGHM6Ul29xh-FkKW5/exec';
 const API_NEW = 'https://fjhhtyoniuekktxfqdvx.supabase.co/functions/v1/api';
-const API_URL = (function(){ try { const q = /[?&]api=(new|old)/.exec(location.search); if (q) { if (q[1]==='new') localStorage.setItem('fdg_api','new'); else localStorage.removeItem('fdg_api'); } return localStorage.getItem('fdg_api')==='new' ? API_NEW : API_OLD; } catch(e) { return API_OLD; } })();
+const API_URL = (function(){ try { const q = /[?&]api=(new|old)/.exec(location.search); if (q) { if (q[1]==='old') localStorage.setItem('fdg_api','old'); else localStorage.removeItem('fdg_api'); } return localStorage.getItem('fdg_api')==='old' ? API_OLD : API_NEW; } catch(e) { return API_NEW; } })();
 const IS_WEB = !IS_GAS && !!API_URL && !/^__/.test(API_URL) && location.hash !== '#demo';
 try { if (IS_WEB && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
 const WD = ['вс','пн','вт','ср','чт','пт','сб'];
@@ -739,7 +739,7 @@ document.addEventListener('pointerup', () => swipeEnd(false));
 document.addEventListener('pointercancel', () => swipeEnd(true));
 document.addEventListener('click', e => { if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
 window.addEventListener('online', () => { Q.err = false; runQueue(); });
-const APP_V = '18.3';
+const APP_V = '18.4';
 // сам проверяет, не вышла ли новая версия на сайте, и обновляется (не трогая несохранённое)
 async function checkUpdate() {
   if (!IS_WEB || document.hidden || S.sheet || Q.items.length || Q.failed.length) return;
