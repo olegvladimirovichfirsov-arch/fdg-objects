@@ -1,5 +1,5 @@
 // Открывает приложение без сети: берёт последнюю сохранённую страницу. Данные всегда идут напрямую на сервер.
-const C = 'fdg-shell-v1';
+const C = 'fdg-v18';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'index.html', 'manifest.json', 'icon-192.png']).catch(() => {}))); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

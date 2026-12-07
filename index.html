@@ -599,7 +599,8 @@ function setCell(date, row, q, paid) {
 function stampText() {
   if (!S.data) return '';
   const ms = S.lastMs ? ' · сервер ' + (S.lastMs / 1000).toFixed(1).replace('.', ',') + ' с' : '';
-  return S.data.unknownDay === S.date ? 'Загружаю этот день…' : S.fetching ? 'Обновляю данные…' : S.lastAt ? 'Обновлено в ' + S.lastAt + ms : '';
+  const base = S.data.unknownDay === S.date ? 'Загружаю этот день…' : S.fetching ? 'Обновляю данные…' : S.lastAt ? 'Обновлено в ' + S.lastAt + ms : '';
+  return (base ? base + ' · ' : '') + 'v18';
 }
 async function loadExtras(date, seq) {
   const obj0 = S.obj;
