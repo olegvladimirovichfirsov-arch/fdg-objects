@@ -737,7 +737,7 @@ document.addEventListener('pointerup', () => swipeEnd(false));
 document.addEventListener('pointercancel', () => swipeEnd(true));
 document.addEventListener('click', e => { if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
 window.addEventListener('online', () => { Q.err = false; runQueue(); });
-const APP_V = '18.1';
+const APP_V = '18.2';
 // сам проверяет, не вышла ли новая версия на сайте, и обновляется (не трогая несохранённое)
 async function checkUpdate() {
   if (!IS_WEB || document.hidden || S.sheet || Q.items.length || Q.failed.length) return;
@@ -1341,12 +1341,21 @@ function requestText(date) {
 }
 
 // Разбор заявки из WhatsApp: шапка с датой, нумерованные позиции, примечания в скобках
-const UNITS = [[/^(шт|штук[аи]?)$/,'шт'],[/^лист(а|ов)?$/,'лист'],[/^(м2|м²|кв\.?м)$/,'м²'],[/^(м\.?п|пог\.?м|п\.?м)$/,'м.п.'],[/^(м|метр(а|ов)?)$/,'м'],
+const UNITS = [[/^(вед|ведро|ведра|ведер|ведёр)$/,'ведро'],[/^(банк[аи]?|банок)$/,'банка'],[/^(короб|коробк[аи]|коробок)$/,'короб'],[/^бухт[аы]?$/,'бухта'],[/^(бочк[аи]|бочек)$/,'бочка'],[/^(набор|набора|наборов)$/,'набор'],[/^(шт|штук[аи]?)$/,'шт'],[/^лист(а|ов)?$/,'лист'],[/^(м2|м²|кв\.?м)$/,'м²'],[/^(м\.?п|пог\.?м|п\.?м)$/,'м.п.'],[/^(м|метр(а|ов)?)$/,'м'],
   [/^кг$/,'кг'],[/^(л|литр(а|ов)?)$/,'л'],[/^(уп|упак|упаковк[аи]|упаковок)$/,'упак'],[/^(пач|пачк[аи]|пачек)$/,'пач'],[/^(рул|рулон(а|ов)?)$/,'рул'],
   [/^(меш|мешок|мешк(а|ов))$/,'меш'],[/^(компл|комплект(а|ов)?|к-т)$/,'компл'],[/^пар[аы]?$/,'пара']];
 const unitOf = raw => (UNITS.find(u => u[0].test(String(raw || '').toLowerCase().replace(/\.$/, ''))) || [])[1];
-const cleanComment = s => s.trim().replace(/^[,.;\-–—\s]+/, '').replace(/^\(\s*/, '').replace(/\s*\)$/, '').replace(/\s+/g, ' ').trim();
+const cleanComment = s => String(s || '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[,.;\-–—\s]+/, '').replace(/[,.;\-–—\s]+$/, '').trim();
 function parseItem(text) {
+  const r = parseItemRaw(text);
+  let name = r.name.replace(/\s+/g, ' ').trim();
+  const par = name.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  if (par && par[1]) { name = par[1].trim(); r.comment = [cleanComment(par[2]), r.comment].filter(Boolean).join(', '); }
+  name = name.replace(/\s+по$/i, '').replace(/[\s,;\-–—]+$/, '').trim();
+  r.name = name;
+  return r;
+}
+function parseItemRaw(text) {
   const s = text.replace(/^\s*(?:[-•*–—]\s+|\d+[.)](?!\d)\s*)/, '').trim();
   let m = s.match(/^(.+?)(?:\s+-|\s*[–—:]|-\s)\s*(\d+(?:[.,]\d+)?)\s*([a-zа-яё][a-zа-яё0-9².\-]*)?(.*)$/i);
   if (!m || (m[3] && !unitOf(m[3]))) m = s.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*([a-zа-яё][a-zа-яё0-9².\-]*)(\s*(?:\(.*)?)$/i);
@@ -1362,10 +1371,34 @@ function parseRequest(text) {
   if (first >= 0) { head = lines.slice(0, first); body = lines.slice(first); }
   else if (/^заявка/i.test(lines[0] || '')) { head = lines.slice(0, 1); body = lines.slice(1); }
   const d = head.join(' ').match(/(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})/);
-  const date = d ? (d[3].length === 2 ? '20' + d[3] : d[3]) + '-' + d[2].padStart(2,'0') + '-' + d[1].padStart(2,'0') : today();
+  const okDate = d && +d[1] >= 1 && +d[1] <= 31 && +d[2] >= 1 && +d[2] <= 12;
+  const date = okDate ? (d[3].length === 2 ? '20' + d[3] : d[3]) + '-' + d[2].padStart(2,'0') + '-' + d[1].padStart(2,'0') : today();
   const rows = [];
   body.forEach(l => { if (first >= 0 && !numbered.test(l) && rows.length) rows[rows.length - 1] += ' ' + l; else rows.push(l); });
-  return { date, items: rows.map(parseItem).filter(x => x.name) };
+  return { date, bad: !okDate, head: head.join(' '), items: rows.map(parseItem).filter(x => x.name) };
+}
+// Несколько заявок подряд: каждая начинается со строки «Заявка от …»; разделители --- и пустые строки игнорируются
+function parseRequests(text) {
+  const lines = text.replace(/\t/g, ' ').split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^[-–—_=*~\s]{3,}$/.test(l));
+  const segs = [];
+  lines.forEach(l => { if (/^заявк/i.test(l) || !segs.length) segs.push([l]); else segs[segs.length - 1].push(l); });
+  const norm = x => String(x || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, '');
+  const objTokens = (S.data && S.data.object ? S.data.object.name : '').toLowerCase().split(/[^a-zа-я0-9]+/).filter(w => w.length >= 3);
+  const out = [];
+  segs.forEach(seg => {
+    const r = parseRequest(seg.join('\n'));
+    if (!r.items.length) return;
+    const have = new Set((S.data ? S.data.materials : []).filter(m => m.date === r.date).map(m => norm(m.name)));
+    r.items.forEach(it => { it.dup = have.has(norm(it.name)); it.skip = it.dup; });
+    const head = r.head.toLowerCase();
+    const hit = objTokens.filter(w => head.includes(w)).length;
+    r.otherObj = !!r.head && objTokens.length > 0 && hit < Math.min(2, objTokens.length);
+    const days = (new Date(r.date + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 86400000;
+    r.oddDate = days < -45 || days > 14;
+    r.on = true;
+    out.push(r);
+  });
+  return out;
 }
 
 /* ---------- нижние шторки ---------- */
@@ -1545,16 +1578,22 @@ function renderSheet() {
 
   if (s.type === 'add') {
     title = 'Новая заявка';
-    if (!s.items) {
-      body = '<p class="sub">Объект: ' + esc(S.data.object.name) + ', ' + esc(S.data.object.address) + '</p><textarea class="field" id="wa" style="margin-top:10px;min-height:230px" placeholder="Вставьте заявку из WhatsApp целиком&#10;&#10;Заявка от 02.12.26 на объект: …&#10;1. Каски белые - 3 шт ( новые )&#10;2. Бахилы - 200шт">' + esc(s.text) + '</textarea>' +
+    if (!s.reqs) {
+      body = '<p class="sub">Объект: ' + esc(S.data.object.name) + ', ' + esc(S.data.object.address) + '</p><textarea class="field" id="wa" style="margin-top:10px;min-height:230px" placeholder="Вставьте заявку из Заметок или WhatsApp целиком. Можно сразу несколько заявок подряд.&#10;&#10;Заявка от 02.12.26 на объект: …&#10;1. Каски белые - 3 шт ( новые )&#10;2. Бахилы - 200шт">' + esc(s.text) + '</textarea>' +
         '<button class="wide primary" data-act="addCheck">Разобрать список</button>';
     } else {
-      body = '<div class="group-title">Дата заявки</div><input class="field" type="date" id="reqDate" value="' + s.date + '">' +
-        '<div class="group-title">' + s.items.length + ' ' + plural(s.items.length, 'позиция', 'позиции', 'позиций') + ', проверьте количество</div><div class="list">' + s.items.map((it, i) =>
-        '<div class="row"><span class="grow"><span class="title">' + esc(it.name) + '</span><span class="meta">' + esc(it.unit) + (it.guess ? ' · количество не распознано' : '') + '</span>' +
-        (it.comment ? '<span class="comment">' + esc(it.comment) + '</span>' : '') + '</span>' +
-        '<input class="field qty num" data-i="' + i + '" inputmode="decimal" value="' + it.qty + '" aria-label="Количество: ' + esc(it.name) + '"></div>').join('') +
-        '</div><button class="wide primary" data-act="doAdd">Записать заявку в таблицу</button><button class="wide plain" data-act="addBack">Изменить текст</button>';
+      const total = s.reqs.reduce((n, r) => n + (r.on ? r.items.filter(it => !it.skip).length : 0), 0), cnt = s.reqs.filter(r => r.on && r.items.some(it => !it.skip)).length;
+      body = s.reqs.map((r, ri) =>
+        '<div class="group-title" style="display:flex;justify-content:space-between;align-items:center"><span>' + (s.reqs.length > 1 ? 'Заявка ' + (ri + 1) + ' из ' + s.reqs.length : 'Заявка') + ' · ' + r.items.length + ' ' + plural(r.items.length, 'позиция', 'позиции', 'позиций') + '</span>' +
+        (s.reqs.length > 1 ? '<button class="take" data-act="reqOn" data-r="' + ri + '">' + (r.on ? 'Не добавлять' : 'Добавить') + '</button>' : '') + '</div>' +
+        (r.bad ? '<div class="banner">Дата в тексте не распознана, поставил сегодняшнюю. Проверьте.</div>' : '') +
+        (r.oddDate && !r.bad ? '<div class="banner">Необычная дата. Проверьте, что она верная.</div>' : '') +
+        (r.otherObj ? '<div class="banner">В заявке указан другой объект. Проверьте, что открыт нужный: ' + esc(S.data.object.name) + '.</div>' : '') +
+        '<input class="field" type="date" data-rd="' + ri + '" value="' + r.date + '" style="' + (r.on ? '' : 'opacity:.45') + '"><div class="list" style="' + (r.on ? '' : 'opacity:.45') + '">' + r.items.map((it, i) =>
+        '<div class="row"' + (it.skip ? ' style="opacity:.55"' : '') + '><span class="grow"><span class="title">' + esc(it.name) + '</span><span class="meta">' + esc(it.unit) + (it.guess ? ' · количество не распознано' : '') + (it.dup ? ' · уже есть в таблице' : '') + '</span>' +
+        (it.comment ? '<span class="comment">' + esc(it.comment) + '</span>' : '') + (it.dup ? '<button class="take" data-act="itemSkip" data-r="' + ri + '" data-i2="' + i + '">' + (it.skip ? 'Добавить всё равно' : 'Не добавлять') + '</button>' : '') + '</span>' +
+        '<input class="field qty num" data-rq="' + ri + '" data-qi="' + i + '" inputmode="decimal" value="' + it.qty + '" aria-label="Количество: ' + esc(it.name) + '"></div>').join('') + '</div>').join('') +
+        '<button class="wide primary" data-act="doAdd"' + (total ? '' : ' disabled') + '>' + (total ? 'Записать в таблицу: ' + (cnt > 1 ? cnt + ' ' + plural(cnt, 'заявка', 'заявки', 'заявок') + ', ' : '') + total + ' ' + plural(total, 'позиция', 'позиции', 'позиций') : 'Нечего записывать') + '</button><button class="wide plain" data-act="addBack">Изменить текст</button>';
     }
   }
 
@@ -2098,20 +2137,27 @@ const ACT = {
   addOpen: () => openSheet('add', { text: '' }),
   addCheck: () => {
     S.sheet.text = $('wa').value;
-    const r = parseRequest(S.sheet.text);
-    if (!r.items.length) return toast('Вставьте хотя бы одну позицию');
-    S.sheet.items = r.items; S.sheet.date = r.date; renderSheet();
+    const reqs = parseRequests(S.sheet.text);
+    if (!reqs.length) return toast('Вставьте хотя бы одну позицию');
+    S.sheet.reqs = reqs; renderSheet();
   },
-  addBack: () => { S.sheet.items = null; renderSheet(); },
+  addBack: () => { S.sheet.reqs = null; renderSheet(); },
+  reqOn: el => { const r = S.sheet.reqs[+el.dataset.r]; r.on = !r.on; renderSheet(); },
+  itemSkip: el => { const it = S.sheet.reqs[+el.dataset.r].items[+el.dataset.i2]; it.skip = !it.skip; renderSheet(); },
   doAdd: async () => {
-    const sheet = S.sheet, date = $('reqDate').value;
-    if (!date) return toast('Укажите дату заявки');
-    if (sheet.items.some(it => !(it.qty > 0))) return toast('Проверьте количество');
-    const items = sheet.items.map(it => ({ name: it.name, unit: it.unit, qty: it.qty, comment: it.comment }));
+    const reqs = S.sheet.reqs.filter(r => r.on).map(r => ({ date: r.date, items: r.items.filter(it => !it.skip) })).filter(r => r.items.length);
+    if (!reqs.length) return toast('Нечего записывать');
+    if (reqs.some(r => !r.date)) return toast('Укажите дату заявки');
+    if (reqs.some(r => r.items.some(it => !(it.qty > 0)))) return toast('Проверьте количество');
     closeSheet();
-    applyRequest(date, items, ''); enqueue('addRequest', [date, items, '']);
-    S.matView = 'wait'; S.open[date] = true; render();
-    toast('Заявка записана: ' + items.length + ' ' + plural(items.length, 'позиция', 'позиции', 'позиций'));
+    let n = 0;
+    reqs.forEach(r => {
+      const items = r.items.map(it => ({ name: it.name, unit: it.unit, qty: it.qty, comment: it.comment }));
+      applyRequest(r.date, items, ''); enqueue('addRequest', [r.date, items, '']);
+      S.open[r.date] = true; n += items.length;
+    });
+    S.matView = 'wait'; render();
+    toast(reqs.length > 1 ? 'Записано заявок: ' + reqs.length + ', позиций: ' + n : 'Заявка записана: ' + n + ' ' + plural(n, 'позиция', 'позиции', 'позиций'));
   },
   me: () => openSheet('me'),
   reload: () => { closeSheet(); load(); },
@@ -2193,7 +2239,9 @@ document.addEventListener('input', e => {
     S.sheet.q = e.target.value; renderSheet();
     const el = $('rosterSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
   }
-  if (e.target.dataset.i !== undefined) S.sheet.items[+e.target.dataset.i].qty = Number(e.target.value.replace(',', '.'));
+  if (e.target.dataset.rq !== undefined && S.sheet && S.sheet.reqs) S.sheet.reqs[+e.target.dataset.rq].items[+e.target.dataset.qi].qty = Number(String(e.target.value).replace(',', '.'));
+  if (e.target.dataset.rd !== undefined && S.sheet && S.sheet.reqs) S.sheet.reqs[+e.target.dataset.rd].date = e.target.value;
+  if (e.target.dataset.i !== undefined && S.sheet && S.sheet.items) S.sheet.items[+e.target.dataset.i].qty = Number(e.target.value.replace(',', '.'));
   if (e.target.dataset.sf !== undefined && S.sheet) {
     S.sheet.items[+e.target.dataset.si][e.target.dataset.sf] = e.target.value;
     if (e.target.dataset.sf === 'name') { const t = e.target.closest('.item-card').querySelector('.row .grow'); if (t) t.innerHTML = '<b>' + (+e.target.dataset.si + 1) + '.</b> ' + (esc(e.target.value) || 'Пункт'); }
