@@ -600,7 +600,7 @@ function stampText() {
   if (!S.data) return '';
   const ms = S.lastMs ? ' · сервер ' + (S.lastMs / 1000).toFixed(1).replace('.', ',') + ' с' : '';
   const base = S.data.unknownDay === S.date ? 'Загружаю этот день…' : S.fetching ? 'Обновляю данные…' : S.lastAt ? 'Обновлено в ' + S.lastAt + ms : '';
-  return (base ? base + ' · ' : '') + 'v18';
+  return (base ? base + ' · ' : '') + 'v' + APP_V;
 }
 async function loadExtras(date, seq) {
   const obj0 = S.obj;
@@ -737,6 +737,21 @@ document.addEventListener('pointerup', () => swipeEnd(false));
 document.addEventListener('pointercancel', () => swipeEnd(true));
 document.addEventListener('click', e => { if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
 window.addEventListener('online', () => { Q.err = false; runQueue(); });
+const APP_V = '18.1';
+// сам проверяет, не вышла ли новая версия на сайте, и обновляется (не трогая несохранённое)
+async function checkUpdate() {
+  if (!IS_WEB || document.hidden || S.sheet || Q.items.length || Q.failed.length) return;
+  try {
+    const r = await fetch('version.json?' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    if (!j || !j.v || j.v === APP_V || sessionStorage.getItem('upd_' + j.v)) return;
+    sessionStorage.setItem('upd_' + j.v, '1');
+    try { if (navigator.serviceWorker) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(x => x.unregister())); } } catch (e) { /* ничего */ }
+    try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) { /* ничего */ }
+    location.reload();
+  } catch (e) { /* нет связи: проверим позже */ }
+}
+setTimeout(checkUpdate, 2500);
 let lastVer = '', lastPing = 0;
 async function pingCheck() {
   if (!S.pin || S.waiting || !S.data || document.hidden) return;
@@ -745,7 +760,7 @@ async function pingCheck() {
   if (!r || !r.ok) return;
   if (r.ver !== lastVer) { lastVer = r.ver; softLoad(); }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); if (Date.now() - lastPing > 60000) pingCheck(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); checkUpdate(); if (Date.now() - lastPing > 60000) pingCheck(); } });
 setInterval(pingCheck, 300000);
 
 const draftsKey = () => 'iqos_drafts_' + phoneDigits(S.phone) + '_' + S.obj;
