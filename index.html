@@ -1555,12 +1555,13 @@ function renderSheet() {
   if (s.type === 'account') {
     const a = S.data.accounts.find(x => x.phone === s.phone);
     title = a.name;
-    body = '<p class="sub">' + phoneText(a.phone) + '</p><div class="group-title">Роль</div><div class="segmented"><button data-act="accRole" data-v="foreman" aria-pressed="' + (s.role === 'foreman') + '">Прораб</button><button data-act="accRole" data-v="supply" aria-pressed="' + (s.role === 'supply') + '">Снабжение</button></div>' +
-      '<div class="group-title">Какие объекты видит</div><div class="list">' +
-      S.data.objects.map(o => '<button class="row" data-act="grant" data-v="' + esc(o.id) + '" aria-pressed="' + s.pick.has(o.id) + '"><span class="box"><i>' + (s.pick.has(o.id) ? icon('tick') : '') + '</i></span><span class="grow">' + esc(o.name) + '</span></button>').join('') +
-      '</div><div class="group-title">' + (a.hasPin ? 'Новый ПИН-код' : 'ПИН-код для входа') + '</div>' +
+    body = '<p class="sub">' + phoneText(a.phone) + '</p><div class="group-title">Роль</div><div class="segmented"><button data-act="accRole" data-v="foreman" aria-pressed="' + (s.role === 'foreman') + '">Прораб</button><button data-act="accRole" data-v="supply" aria-pressed="' + (s.role === 'supply') + '">Снабжение</button><button data-act="accRole" data-v="admin" aria-pressed="' + (s.role === 'admin') + '">Руководитель</button></div>' +
+      (s.role === 'admin' ? '<div class="banner">Руководитель видит все объекты, деньги, оплаты и доступы сотрудников. Назначайте только тому, кому доверяете. Снять роль можно в таблице «FDG Объекты».</div>' : '') +
+      (s.role === 'admin' ? '' : '<div class="group-title">Какие объекты видит</div><div class="list">') +
+      (s.role === 'admin' ? '' : S.data.objects.map(o => '<button class="row" data-act="grant" data-v="' + esc(o.id) + '" aria-pressed="' + s.pick.has(o.id) + '"><span class="box"><i>' + (s.pick.has(o.id) ? icon('tick') : '') + '</i></span><span class="grow">' + esc(o.name) + '</span></button>').join('')) +
+      (s.role === 'admin' ? '' : '</div>') + '<div class="group-title">' + (a.hasPin ? 'Новый ПИН-код' : 'ПИН-код для входа') + '</div>' +
       '<input class="field num" id="aPin" inputmode="numeric" maxlength="6" autocomplete="off" value="' + esc(s.code) + '" placeholder="' + (a.hasPin ? 'пусто — оставить прежний' : '6 цифр') + '">' +
-      '<button class="wide primary" data-act="saveAccess">' + (a.hasPin ? 'Сохранить' : 'Назначить ПИН и открыть доступ') + '</button>' +
+      '<button class="wide primary" data-act="saveAccess">' + (s.role === 'admin' ? (s.sureAdmin ? 'Нажмите ещё раз: сделать руководителем' : 'Сделать руководителем') : a.hasPin ? 'Сохранить' : 'Назначить ПИН и открыть доступ') + '</button>' +
       '<button class="wide danger" data-act="deleteAccount">' + (s.sure ? 'Нажмите ещё раз, чтобы удалить' : 'Удалить аккаунт') + '</button>' +
       '<p class="hint" style="margin-top:10px">Прораб видит смены и материалы, без денег. Перед открытием доступа проверьте, что номер действительно его.</p>';
   }
@@ -2126,13 +2127,14 @@ const ACT = {
     openSheet('account', { phone: a.phone, pick, role: a.role === 'supply' ? 'supply' : 'foreman', code: a.hasPin ? '' : randomPin() });
   },
   copyPin: () => copy(pinMessage(S.sheet), 'Сообщение скопировано'),
-  accRole: el => { S.sheet.role = el.dataset.v; renderSheet(); },
+  accRole: el => { S.sheet.role = el.dataset.v; S.sheet.sureAdmin = false; renderSheet(); },
   grant: el => { const p = S.sheet.pick, id = el.dataset.v; p.has(id) ? p.delete(id) : p.add(id); renderSheet(); },
   saveAccess: async () => {
     const { phone, pick, code, role } = S.sheet;
     const a = S.data.accounts.find(x => x.phone === phone);
     if (code && !/^\d{6}$/.test(code)) return toast('ПИН-код — это 6 цифр');
-    if (!a.hasPin && (!code || !pick.size)) return toast('Выберите объект и назначьте ПИН-код');
+    if (!a.hasPin && (!code || (role !== 'admin' && !pick.size))) return toast(role === 'admin' ? 'Назначьте ПИН-код' : 'Выберите объект и назначьте ПИН-код');
+    if (role === 'admin' && !S.sheet.sureAdmin) { S.sheet.sureAdmin = true; return renderSheet(); }
     closeSheet();
     const res = await api('setAccess', S.pin, phone, [...pick], code, role);
     if (!res.ok) return;
